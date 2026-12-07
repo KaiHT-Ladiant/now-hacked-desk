@@ -191,9 +191,18 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause) -> Payload {
     let mut last_slot = st.last_fetch_ms.lock().unwrap();
     let mut gate = feed::FetchGate { last_fetch_ms: *last_slot };
     if let Err(remaining) = gate.try_acquire(now) {
-        let items = st.latest.lock().unwrap().clone();
+        // 시계가 저장된 시각보다 뒤면 게이트가 기준을 지금으로 옮긴다. 그 시각을 남겨야
+        // 5분을 기다려도 같은 미래 시각에 다시 막히지 않는다.
+        let rebased = gate.last_fetch_ms != *last_slot;
+        if rebased {
+            *last_slot = gate.last_fetch_ms;
+        }
         let fetched_at = *last_slot;
         drop(last_slot);
+        let items = st.latest.lock().unwrap().clone();
+        if rebased {
+            save_fetch(&st.dir, fetched_at, &items);
+        }
         // 창이 가려진 채 트레이/메뉴 막대에서 눌렀으면 알림으로 남은 시간을 보여 준다.
         if matches!(cause, FetchCause::Tray) && !window_visible(app) {
             toast_cooldown(app, remaining);
