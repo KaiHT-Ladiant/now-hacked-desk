@@ -13,9 +13,11 @@
       {
         "label": "main",
         "title": "지금 털린 곳",
-        "width": 400,
+        "width": 520,
         "height": 680,
-        "resizable": false,
+        "minWidth": 400,
+        "minHeight": 480,
+        "resizable": true,
         "maximizable": false,
         "minimizable": true,
         "fullscreen": false,
