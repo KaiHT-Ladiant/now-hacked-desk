@@ -120,7 +120,7 @@
   function showBanner() {
     const b = $('newbanner');
     const n = state.newIds.size;
-    if (n > 0 && $('list').scrollTop > 120) {
+    if (!state.error && n > 0 && $('list').scrollTop > 120) {
       b.textContent = '새 사건 ' + n + '건 · 맨 위로';
       b.classList.add('show');
     } else b.classList.remove('show');
