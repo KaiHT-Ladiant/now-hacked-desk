@@ -13,7 +13,7 @@ Windows를 먼저 보고 만들었고, Linux용 패키지도 있습니다.
 - 피드는 5분마다 받아 오며, 새로고침 버튼으로 바로 받아 올 수도 있습니다.
 - 이미 본 글은 기기의 `seen.json`에 남겨 둡니다. 새 글이 뜨면(창이 앞에 있지 않을 때) 토스트 알림이 갑니다. 글 식별은 피드의 `guid`를 쓰고, 없으면 `link`를 씁니다.
 - 카드에는 제목, 요약, 분류, 상대 시간이 들어 있습니다. `pubDate`는 GMT라서 화면에는 한국 시간으로 바꿉니다. 분류(해킹·침해, 개인정보 유출, 랜섬웨어 등)마다 색이 다른 칩이 붙고, 위쪽에서 분류별로 걸러 볼 수 있습니다. 카드를 누르면 해당 글을 기본 브라우저로 엽니다.
-- 설정에서 항상 위에 두기, Windows 시작 시 실행(트레이에 숨긴 채로 시작), 창 투명도(60%~100%, 기본 100%), 라이트 모드를 켤 수 있습니다. 투명도는 배경만 바뀌고 글자는 그대로입니다.
+- 설정에서 항상 위에 두기, 로그인 시 자동 실행(트레이에 숨긴 채로 시작), 창 투명도(60%~100%, 기본 100%), 라이트 모드를 켤 수 있습니다. 투명도는 배경만 바뀌고 글자는 그대로입니다.
 - 라이트 모드는 블러, 그림자, 전환 애니메이션을 끄고 목록을 30건으로 줄이며, 주기는 15분으로 바꿉니다. 투명도는 쓰지 않습니다. 시스템에서 움직임 줄이기(`prefers-reduced-motion`)가 켜져 있으면 직접 정하기 전까지 라이트 모드가 자동으로 켜집니다.
 
 ## 설치
@@ -34,6 +34,15 @@ Node.js와 Rust가 필요합니다. Linux에서 빌드할 때는 `libwebkit2gtk-
 npm i
 npm test
 npm run build:linux
+```
+
+macOS에서는 Xcode Command Line Tools, Node.js, Rust를 설치한 뒤 아래 명령을 실행합니다. 현재 Mac의 아키텍처용 앱이 `src-tauri/target/release/bundle/macos/지금 털린 곳.app`에 생성됩니다.
+
+```sh
+npm ci
+npm test
+npm run build:mac
+open "src-tauri/target/release/bundle/macos/지금 털린 곳.app"
 ```
 
 Windows용 설치 파일은 Windows에서 `npx tauri build --bundles nsis`로 만들 수 있습니다. Linux에서 크로스 컴파일하려면 `nsis`, `lld`, `clang`을 설치하고, `rustup target add x86_64-pc-windows-msvc`와 `cargo install --locked cargo-xwin`을 한 뒤 `npm run build:win`을 실행합니다.
