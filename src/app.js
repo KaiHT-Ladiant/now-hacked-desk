@@ -165,6 +165,12 @@
   }
 
   /* ---------- 설정 ---------- */
+  function paintOpacity(pct) {
+    const a = Math.max(60, Math.min(100, pct)) / 100;
+    document.documentElement.style.setProperty('--bg-a', String(a));
+    document.documentElement.style.setProperty('--card-a', String(Math.max(0.88, a)));
+  }
+
   function applySettings(s) {
     state.settings = s;
     $('opt-pin').checked = s.always_on_top;
@@ -177,6 +183,14 @@
     const liteChanged = state.lite !== s.lite;
     state.lite = s.lite;
     document.body.classList.toggle('lite', s.lite);
+    const op = s.lite ? 100 : (s.opacity || 100);
+    $('opt-opacity').value = String(op);
+    $('opt-opacity').disabled = !!s.lite;
+    $('opacity-val').textContent = op + '%';
+    $('opacity-note').textContent = s.lite
+      ? '라이트 모드에서는 투명도를 쓰지 않습니다'
+      : '배경만 투명해지고, 글자는 그대로입니다';
+    paintOpacity(op);
     renderStatus();
     if (liteChanged && state.items.length) { renderFilters(); renderList('none'); }
   }
@@ -200,6 +214,16 @@
   $('opt-autostart').addEventListener('change', (e) =>
     invoke('set_autostart', { on: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }));
   $('opt-lite').addEventListener('change', (e) => invoke('set_lite', { on: e.target.checked, user: true }));
+  $('opt-opacity').addEventListener('input', (e) => {
+    if (state.settings && state.settings.lite) return;
+    const v = Number(e.target.value);
+    $('opacity-val').textContent = v + '%';
+    paintOpacity(v);
+  });
+  $('opt-opacity').addEventListener('change', (e) => {
+    if (state.settings && state.settings.lite) return;
+    invoke('set_opacity', { value: Number(e.target.value) });
+  });
   $('btn-site').addEventListener('click', () => invoke('open_link', { url: 'https://now-hacked.com/' }));
   $('btn-quit').addEventListener('click', () => invoke('quit_app'));
   $('newbanner').addEventListener('click', () => { $('list').scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' }); });

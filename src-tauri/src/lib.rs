@@ -19,13 +19,35 @@ const POLL_NORMAL: u64 = 5 * 60;
 const POLL_LITE: u64 = 15 * 60;
 const SEEN_CAP: usize = 1000;
 
-#[derive(Serialize, Deserialize, Clone, Default)]
+fn default_opacity() -> u8 { 100 }
+
+#[derive(Serialize, Deserialize, Clone)]
 struct Settings {
     always_on_top: bool,
     lite: bool,
     /// 사용자가 라이트 모드를 직접 지정했는지 (false 이면 prefers-reduced-motion 에 따라 자동)
     lite_user_set: bool,
+    /// 창 배경 투명도 (60–100). 라이트 모드에서는 화면에서 100으로 고정
+    #[serde(default = "default_opacity")]
+    opacity: u8,
+    /// 트레이로 내려갈 때 안내 토스트를 이미 보여 줬는지
+    #[serde(default)]
+    tray_hint_shown: bool,
 }
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            always_on_top: false,
+            lite: false,
+            lite_user_set: false,
+            opacity: 100,
+            tray_hint_shown: false,
+        }
+    }
+}
+
+fn clamp_opacity(v: u8) -> u8 { v.clamp(60, 100) }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 struct SeenStore {
@@ -143,16 +165,46 @@ fn poll_secs(app: &AppHandle) -> u64 {
 
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
+        let _ = w.set_skip_taskbar(false);
         let _ = w.unminimize();
+        let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+/// 트레이로 숨기고 작업 표시줄에서 뺀다. 처음 한 번만 안내 토스트를 띄운다.
+fn hide_to_tray(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let visible = w.is_visible().unwrap_or(false);
+    let minimized = w.is_minimized().unwrap_or(false);
+    let hint = {
+        let st = app.state::<AppState>();
+        let mut s = st.settings.lock().unwrap();
+        if !s.tray_hint_shown && (visible || minimized) {
+            s.tray_hint_shown = true;
+            save_json(&st.dir.join("settings.json"), &*s);
+            true
+        } else {
+            false
+        }
+    };
+    let _ = w.hide();
+    let _ = w.set_skip_taskbar(true);
+    let _ = w.unminimize();
+    if hint {
+        let _ = app
+            .notification()
+            .builder()
+            .title("지금 털린 곳")
+            .body("트레이에서 계속 실행 중입니다")
+            .show();
     }
 }
 
 fn toggle_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
-            let _ = w.hide();
+            hide_to_tray(app);
         } else {
             show_window(app);
         }
@@ -167,6 +219,7 @@ struct SettingsView {
     autostart: bool,
     version: &'static str,
     poll_minutes: u64,
+    opacity: u8,
 }
 
 fn settings_view(app: &AppHandle) -> SettingsView {
@@ -178,6 +231,7 @@ fn settings_view(app: &AppHandle) -> SettingsView {
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: env!("CARGO_PKG_VERSION"),
         poll_minutes: if s.lite { POLL_LITE / 60 } else { POLL_NORMAL / 60 },
+        opacity: clamp_opacity(s.opacity),
     }
 }
 
@@ -228,6 +282,17 @@ fn set_lite(app: AppHandle, on: bool, user: bool) {
 }
 
 #[tauri::command]
+fn set_opacity(app: AppHandle, value: u8) {
+    let st = app.state::<AppState>();
+    {
+        let mut s = st.settings.lock().unwrap();
+        s.opacity = clamp_opacity(value);
+        save_json(&st.dir.join("settings.json"), &*s);
+    }
+    emit_settings(&app);
+}
+
+#[tauri::command]
 fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     let mgr = app.autolaunch();
     let r = if on { mgr.enable() } else { mgr.disable() };
@@ -254,16 +319,12 @@ fn open_link(app: AppHandle, url: String) -> Result<(), String> {
 
 #[tauri::command]
 fn win_minimize(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.minimize();
-    }
+    hide_to_tray(&app);
 }
 
 #[tauri::command]
 fn win_hide(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
-    }
+    hide_to_tray(&app);
 }
 
 #[tauri::command]
@@ -281,7 +342,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .invoke_handler(tauri::generate_handler![
-            get_settings, set_pin, set_lite, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app
+            get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -358,10 +419,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                // 닫기 = 트레이로 최소화
-                api.prevent_close();
-                let _ = window.hide();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    hide_to_tray(window.app_handle());
+                }
+                // Win+Down, 작업 표시줄 최소화 등 OS 최소화 → 트레이
+                WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+                    if window.is_minimized().unwrap_or(false) {
+                        hide_to_tray(window.app_handle());
+                    }
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

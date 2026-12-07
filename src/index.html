@@ -21,7 +21,7 @@
       <button id="btn-settings" class="wbtn" title="설정" aria-pressed="false">
         <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 5.1l1.6 1.2-2 3.4-1.9-.7c-.5.4-1.1.8-1.7 1l-.3 2h-4l-.3-2c-.6-.2-1.2-.6-1.7-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-2.2L3.6 10.2l2-3.4 1.9.7c.5-.4 1.1-.8 1.7-1l.3-2h4l.3 2c.6.2 1.2.6 1.7 1l1.9-.7 2 3.4-1.6 1.2c.1.7.1 1.5 0 2.2z"/></svg>
       </button>
-      <button id="btn-min" class="wbtn" title="최소화"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="btn-min" class="wbtn" title="트레이로 내리기"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
       <button id="btn-close" class="wbtn close" title="트레이로 숨기기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </header>
@@ -50,6 +50,11 @@
       <input type="checkbox" id="opt-autostart" class="switch"></label>
     <label class="row"><span><b>라이트 모드</b><small>저사양 PC용 · 효과 끄기, 30건만, 15분마다 갱신</small></span>
       <input type="checkbox" id="opt-lite" class="switch"></label>
+    <label class="row" id="opacity-row"><span><b>창 투명도</b><small id="opacity-note">배경만 투명해지고, 글자는 그대로입니다</small></span>
+      <span class="slider-wrap">
+        <input type="range" id="opt-opacity" min="60" max="100" step="1" value="100">
+        <span id="opacity-val">100%</span>
+      </span></label>
     <div class="about">
       <div>지금 털린 곳 클라이언트 <span id="ver"></span></div>
       <div>피드: now-hacked.com/feed.xml · <span id="poll"></span>분마다 갱신</div>
