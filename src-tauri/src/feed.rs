@@ -122,18 +122,27 @@ pub struct FetchGate {
 
 impl FetchGate {
     /// 지금 요청해도 되면 0, 아니면 기다려야 하는 시간(ms).
-    /// 시계가 뒤로 가거나 저장된 시각이 미래이면 한 간격(5분)만 기다린다.
     pub fn remaining_ms(&self, now_ms: i64) -> i64 {
         remaining_ms(self.last_fetch_ms, now_ms, MIN_FETCH_INTERVAL_MS)
     }
 
-    /// 허용되면 시각을 기록한다. 거절되면 남은 시간을 돌려주고 시각은 바꾸지 않는다.
+    /// 허용되면 시각을 기록한다.
+    /// 간격 안이면 시각을 그대로 두고 남은 시간을 돌려준다.
+    /// 저장된 시각이 현재보다 미래이면 지금으로 다시 잡아, 한 간격만 기다리고 다음엔 풀리게 한다.
     pub fn try_acquire(&mut self, now_ms: i64) -> Result<(), i64> {
+        let now_ms = now_ms.max(0);
+        if self.last_fetch_ms <= 0 {
+            self.last_fetch_ms = now_ms;
+            return Ok(());
+        }
+        if now_ms > 0 && now_ms < self.last_fetch_ms {
+            self.last_fetch_ms = now_ms;
+        }
         let wait = self.remaining_ms(now_ms);
         if wait > 0 {
             Err(wait)
         } else {
-            self.last_fetch_ms = now_ms.max(0);
+            self.last_fetch_ms = now_ms;
             Ok(())
         }
     }
@@ -248,11 +257,15 @@ mod tests {
     }
 
     #[test]
-    fn gate_waits_one_interval_when_clock_moves_backwards() {
-        let g = FetchGate { last_fetch_ms: 5_000_000 };
+    fn future_stamp_waits_one_interval_then_allows() {
+        let mut g = FetchGate { last_fetch_ms: 1_000 + 86_400_000 };
         assert_eq!(g.remaining_ms(1_000), MIN_FETCH_INTERVAL_MS);
-        let future = FetchGate { last_fetch_ms: 1_000 + 86_400_000 };
-        assert_eq!(future.remaining_ms(1_000), MIN_FETCH_INTERVAL_MS);
+        assert_eq!(g.try_acquire(1_000).unwrap_err(), MIN_FETCH_INTERVAL_MS);
+        assert_eq!(g.last_fetch_ms, 1_000, "미래 시각은 현재로 다시 잡는다");
+        // 다시 물어봐도 대기를 처음부터 재지 않는다
+        assert_eq!(g.try_acquire(1_000 + 60_000).unwrap_err(), MIN_FETCH_INTERVAL_MS - 60_000);
+        assert_eq!(g.last_fetch_ms, 1_000);
+        assert!(g.try_acquire(1_000 + MIN_FETCH_INTERVAL_MS).is_ok());
         assert_eq!(FetchGate { last_fetch_ms: -1 }.remaining_ms(1_000), 0);
     }
 
