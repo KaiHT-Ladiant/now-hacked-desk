@@ -1,4 +1,6 @@
 mod feed;
+#[cfg(target_os = "macos")]
+mod macos;
 
 use feed::Item;
 use serde::{Deserialize, Serialize};
@@ -165,10 +167,15 @@ fn poll_secs(app: &AppHandle) -> u64 {
 
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        #[cfg(target_os = "macos")]
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        #[cfg(not(target_os = "macos"))]
         let _ = w.set_skip_taskbar(false);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+        #[cfg(target_os = "macos")]
+        macos::request_notifications();
     }
 }
 
@@ -188,9 +195,18 @@ fn hide_to_tray(app: &AppHandle) {
             false
         }
     };
+    #[cfg(target_os = "macos")]
+    if minimized {
+        let _ = w.unminimize();
+    }
     let _ = w.hide();
-    let _ = w.set_skip_taskbar(true);
-    let _ = w.unminimize();
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = w.set_skip_taskbar(true);
+        let _ = w.unminimize();
+    }
     if hint {
         let _ = app
             .notification()
@@ -368,8 +384,12 @@ pub fn run() {
             let m_quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&m_toggle, &m_refresh, &m_pin, &m_quit])?;
             *app.state::<AppState>().pin_item.lock().unwrap() = Some(m_pin.clone());
-            TrayIconBuilder::with_id("main")
-                .icon(app.default_window_icon().cloned().ok_or("no icon")?)
+            let tray = TrayIconBuilder::with_id("main");
+            #[cfg(target_os = "macos")]
+            let tray = tray.icon_templated(tauri::include_image!("icons/menu-template.png"));
+            #[cfg(not(target_os = "macos"))]
+            let tray = tray.icon(app.default_window_icon().cloned().ok_or("no icon")?);
+            tray
                 .tooltip("지금 털린 곳")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -399,9 +419,17 @@ pub fn run() {
             // 창
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_always_on_top(settings.always_on_top);
+                #[cfg(target_os = "macos")]
+                macos::observe_minimize(&w)?;
                 let hidden = std::env::args().any(|a| a == "--hidden");
+                #[cfg(target_os = "macos")]
+                if hidden {
+                    handle.set_activation_policy(tauri::ActivationPolicy::Accessory)?;
+                }
                 if !hidden {
-                    let _ = w.show();
+                    w.show()?;
+                    #[cfg(target_os = "macos")]
+                    macos::request_notifications();
                 }
             }
 
