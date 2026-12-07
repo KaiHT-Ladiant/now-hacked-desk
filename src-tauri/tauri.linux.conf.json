@@ -1,0 +1,8 @@
+{
+  "productName": "now-hacked-desk",
+  "bundle": {
+    "linux": {
+      "deb": { "depends": [], "desktopTemplate": "linux-desktop.template" }
+    }
+  }
+}

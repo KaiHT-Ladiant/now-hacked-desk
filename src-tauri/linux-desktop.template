@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment=지금 털린 곳 — 국내 해킹·유출 사건 알리미
+Exec={{exec}}
+StartupWMClass={{exec}}
+Icon={{icon}}
+Name=지금 털린 곳
+Terminal=false
+Type=Application

@@ -1,0 +1,12 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+dist/
+build/
+out/
+*.AppImage
+*.deb
+*-setup.exe
+.DS_Store
+Thumbs.db
+*.log
