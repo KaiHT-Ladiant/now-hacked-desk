@@ -35,9 +35,10 @@
     <button id="btn-refresh" class="refresh" title="새로고침"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></button>
   </section>
 
-  <nav class="filters" id="filters" aria-label="분류"></nav>
-
-  <div class="newbanner" id="newbanner" role="button" tabindex="0"></div>
+  <div class="filter-bar">
+    <nav class="filters" id="filters" aria-label="분류"></nav>
+    <div class="newbanner" id="newbanner" role="button" tabindex="0"></div>
+  </div>
   <div class="errbar" id="errbar" hidden></div>
 
   <main class="list" id="list" tabindex="-1"></main>
@@ -46,7 +47,7 @@
     <h2>설정</h2>
     <label class="row"><span><b>항상 위에</b><small>다른 창 위에 고정</small></span>
       <input type="checkbox" id="opt-pin" class="switch"></label>
-    <label class="row"><span><b>Windows 시작 시 실행</b><small>트레이에 숨겨진 채로 시작</small></span>
+    <label class="row"><span><b>로그인 시 자동 실행</b><small>트레이에 숨겨진 채로 시작</small></span>
       <input type="checkbox" id="opt-autostart" class="switch"></label>
     <label class="row"><span><b>라이트 모드</b><small>저사양 PC용 · 효과 끄기, 30건만, 15분마다 갱신</small></span>
       <input type="checkbox" id="opt-lite" class="switch"></label>
