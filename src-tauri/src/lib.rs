@@ -484,6 +484,51 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+#[cfg(target_os = "ios")]
+fn reveal_ios_windows() {
+    use objc2::MainThreadMarker;
+    use objc2_ui_kit::{UIApplication, UIWindowScene};
+    let Some(mtm) = MainThreadMarker::new() else {
+        eprintln!("mobile-window reveal skipped: not the main thread");
+        return;
+    };
+    let application = UIApplication::sharedApplication(mtm);
+    let scenes = application.connectedScenes();
+    eprintln!("mobile-window scenes={}", scenes.count());
+    for scene in scenes.iter() {
+        let Some(window_scene) = scene.downcast_ref::<UIWindowScene>() else {
+            continue;
+        };
+        let windows = window_scene.windows();
+        eprintln!("mobile-window scene-windows={}", windows.count());
+        for window in windows.iter() {
+            window.setHidden(false);
+            window.makeKeyAndVisible();
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn schedule_ios_reveal() {
+    use block2::RcBlock;
+    unsafe extern "C" {
+        fn dispatch_async(queue: *mut std::ffi::c_void, block: *mut std::ffi::c_void);
+        fn dispatch_get_main_queue() -> *mut std::ffi::c_void;
+    }
+    let block = RcBlock::new(|| {
+        reveal_ios_windows();
+        let again = RcBlock::new(reveal_ios_windows);
+        unsafe {
+            dispatch_async(dispatch_get_main_queue(), &*again as *const _ as *mut _);
+        }
+        std::mem::forget(again);
+    });
+    unsafe {
+        dispatch_async(dispatch_get_main_queue(), &*block as *const _ as *mut _);
+    }
+    std::mem::forget(block);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let b = tauri::Builder::default();
@@ -534,6 +579,9 @@ pub fn run() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.show();
                 }
+                // 장면이 연결된 뒤에야 makeKeyAndVisible 이 먹는다. setup 은 그 전이라 다음 런루프에서 다시 연다.
+                #[cfg(target_os = "ios")]
+                schedule_ios_reveal();
             }
 
             // 트레이 (데스크톱만. macOS 메뉴 막대도 같은 경로)
