@@ -87,6 +87,7 @@ body.loading .refresh { border-color: rgba(255,77,77,.6); }
 .newbanner { position: absolute; z-index: 5; top: 100%; left: 50%; transform: translate(-50%, -14px); opacity: 0; pointer-events: none; padding: 6px 14px; border-radius: 999px; background: var(--red); color: #fff; font-weight: 600; font-size: 12px; box-shadow: 0 6px 18px rgba(255,77,77,.4); transition: opacity .25s var(--ease), transform .25s var(--ease); cursor: pointer; }
 .newbanner.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .errbar { flex: none; margin: 0 var(--gutter) 6px; padding: 6px 10px; border-radius: 8px; background: rgba(255,77,77,.12); border: 1px solid rgba(255,77,77,.35); color: #ffb3b3; font-size: 11.5px; }
+.errbar.wait { background: rgba(255,162,61,.12); border-color: rgba(255,162,61,.45); color: #ffd7a8; }
 
 /* 목록 */
 .list { flex: 1; overflow-y: auto; padding: 4px var(--gutter) var(--gutter); display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin; scrollbar-color: #2b3146 transparent; }

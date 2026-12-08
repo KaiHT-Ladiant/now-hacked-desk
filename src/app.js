@@ -9,6 +9,7 @@
   const state = {
     items: [], newIds: new Set(), filter: '전체', lite: false,
     settings: null, fetchedAt: null, error: null, loading: false, first: true,
+    cooldownUntil: 0, showCooldown: false, fetchSeq: 0,
   };
   const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -106,21 +107,65 @@
     });
   }
 
+  function cooldownLeft() {
+    if (!state.showCooldown || !state.cooldownUntil) return 0;
+    return Math.max(0, state.cooldownUntil - Date.now());
+  }
+
+  let cooldownTimer = null;
+  function armCooldown() {
+    if (cooldownTimer || cooldownLeft() <= 0) return;
+    cooldownTimer = setInterval(() => {
+      if (cooldownLeft() <= 0) {
+        clearInterval(cooldownTimer);
+        cooldownTimer = null;
+        state.showCooldown = false;
+        state.cooldownUntil = 0;
+      }
+      renderStatus();
+    }, 1000);
+  }
+
+  function stopCooldown() {
+    state.showCooldown = false;
+    state.cooldownUntil = 0;
+    if (cooldownTimer) {
+      clearInterval(cooldownTimer);
+      cooldownTimer = null;
+    }
+  }
+
   function renderStatus() {
     const s = $('status');
     const poll = state.settings ? state.settings.poll_minutes : 5;
-    if (state.loading) s.textContent = '갱신 중…';
+    const left = cooldownLeft();
+    const copy = left > 0 ? U.cooldownCopy(left) : null;
+    if (state.loading && left <= 0) s.textContent = '갱신 중…';
+    else if (copy) s.textContent = copy.status + ' · ' + poll + '분마다';
     else if (state.fetchedAt) s.textContent = '마지막 갱신 ' + U.fmtClock(state.fetchedAt) + ' · ' + poll + '분마다';
     else s.textContent = '불러오는 중…';
+    const btn = $('btn-refresh');
+    if (btn) btn.title = copy ? copy.title : '새로고침';
     const eb = $('errbar');
-    if (state.error) { eb.hidden = false; eb.textContent = '피드를 가져오지 못했습니다 — ' + state.error; }
-    else eb.hidden = true;
+    if (state.error) {
+      eb.hidden = false;
+      eb.classList.remove('wait');
+      eb.textContent = '피드를 가져오지 못했습니다 — ' + state.error;
+    } else if (copy) {
+      eb.hidden = false;
+      eb.classList.add('wait');
+      eb.textContent = copy.notice;
+    } else {
+      eb.hidden = true;
+      eb.classList.remove('wait');
+      eb.textContent = '';
+    }
   }
 
   function showBanner() {
     const b = $('newbanner');
     const n = state.newIds.size;
-    if (!state.error && n > 0 && $('list').scrollTop > 120) {
+    if (!state.error && cooldownLeft() <= 0 && n > 0 && $('list').scrollTop > 120) {
       b.textContent = '새 사건 ' + n + '건 · 맨 위로';
       b.classList.add('show');
     } else b.classList.remove('show');
@@ -128,6 +173,38 @@
 
   /* ---------- 데이터 ---------- */
   function applyPayload(p, opts) {
+    // 먼저 끝난 요청의 결과가 나중에 도착하면, 새 글 표시만 합치고 간격 안내는 유지한다.
+    if (p.fetch_seq && state.fetchSeq && p.fetch_seq < state.fetchSeq) {
+      (p.new_ids || []).forEach((id) => state.newIds.add(id));
+      if (p.new_ids && p.new_ids.length) {
+        renderFilters();
+        renderList('new');
+        showBanner();
+      }
+      return;
+    }
+    if (p.fetch_seq) state.fetchSeq = p.fetch_seq;
+
+    const waited = p.retry_after_ms || 0;
+    if (waited > 0) {
+      state.error = null;
+      state.showCooldown = true;
+      state.cooldownUntil = Date.now() + waited;
+      if (p.fetched_at && !state.fetchedAt) state.fetchedAt = p.fetched_at;
+      const changed = !!(p.items && p.items.length && !U.sameIds(state.items, p.items));
+      if (p.items && p.items.length) state.items = p.items;
+      renderStatus();
+      if (state.first || changed || opts.force) {
+        renderFilters();
+        renderList(state.first ? 'all' : 'none');
+        state.first = false;
+      }
+      armCooldown();
+      showBanner();
+      return;
+    }
+
+    stopCooldown();
     state.error = p.error || null;
     if (!p.error) state.fetchedAt = p.fetched_at;
     else if (!state.fetchedAt && p.items.length) state.fetchedAt = p.fetched_at;
@@ -148,15 +225,19 @@
     if (state.loading) return;
     state.loading = true;
     loadStart = Date.now();
-    document.body.classList.add('loading');
+    const quiet = cooldownLeft() > 0;
+    if (!quiet) document.body.classList.add('loading');
     renderStatus();
+    let blocked = false;
     try {
       const p = await invoke('refresh', { startup: !!startup });
+      blocked = (p.retry_after_ms || 0) > 0;
       applyPayload(p, {});
     } catch (e) {
       state.error = String(e);
+      renderStatus();
     }
-    const wait = Math.max(0, 700 - (Date.now() - loadStart)); // 인디케이터가 깜빡이지 않도록 최소 표시 시간
+    const wait = blocked || quiet ? 0 : Math.max(0, 700 - (Date.now() - loadStart)); // 인디케이터가 깜빡이지 않도록 최소 표시 시간
     setTimeout(() => {
       state.loading = false;
       document.body.classList.remove('loading');
@@ -241,7 +322,7 @@
   });
 
   setInterval(() => { if (!document.hidden) updateTimes(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { updateTimes(); showBanner(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { updateTimes(); showBanner(); renderStatus(); } });
 
   /* ---------- 시작 ---------- */
   (async function init() {

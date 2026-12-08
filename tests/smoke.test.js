@@ -40,4 +40,28 @@ for (const i of items) assert.notStrictEqual(U.catKey(i.category), 'other', i.ca
 assert.strictEqual(U.capItems(items, true).length, 30);
 assert.strictEqual(U.capItems(items, false).length, 50);
 assert.ok(U.sameIds(items, items.slice()) && !U.sameIds(items, items.slice(1)));
+
+// 최소 간격에 걸렸을 때 남은 시간 (Rust format_remain_ko / cooldown_notice 와 같은 문장)
+assert.strictEqual(U.fmtRemain(0), '0초');
+assert.strictEqual(U.fmtRemain(1), '1초');
+assert.strictEqual(U.fmtRemain(1000), '1초');
+assert.strictEqual(U.fmtRemain(1001), '2초');
+assert.strictEqual(U.fmtRemain(59000), '59초');
+assert.strictEqual(U.fmtRemain(60000), '1분');
+assert.strictEqual(U.fmtRemain(61000), '1분 1초');
+assert.strictEqual(U.fmtRemain(4 * 60000 + 12000), '4분 12초');
+assert.strictEqual(U.fmtRemain(5 * 60000), '5분');
+const blocked = U.cooldownCopy(4 * 60000 + 12000);
+assert.strictEqual(blocked.notice, '아직 새로고침할 수 없습니다. 4분 12초 남았습니다.');
+assert.strictEqual(blocked.status, '4분 12초 후 새로고침 가능');
+assert.strictEqual(blocked.title, '4분 12초 후에 새로고침할 수 있습니다');
+
+const readme = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf8');
+const notice = readme.split('## 고지')[1].split('\n## ')[0];
+assert.ok(notice.includes('비공식'));
+assert.ok(notice.includes('무관'));
+assert.ok(notice.includes('https://now-hacked.com/feed.xml'));
+assert.ok(notice.includes('5분'));
+assert.ok(readme.startsWith('# now-hacked-desk\n\n[now-hacked.com](https://now-hacked.com/)의 RSS 피드'));
+
 console.log('smoke.test.js OK (items=%d)', items.length);
