@@ -10,7 +10,7 @@ configs:
 settingGroups:
   app:
     base:
-      PRODUCT_NAME: "지금 털린 곳"
+      PRODUCT_NAME: now-hacked-desk
       PRODUCT_BUNDLE_IDENTIFIER: kr.kaiht.now-hacked-desk
 targetTemplates:
   app:
@@ -53,8 +53,10 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         CFBundleDisplayName: "지금 털린 곳"
-        CFBundleShortVersionString: 1.1.0
-        CFBundleVersion: "1.1.0"
+        CFBundleName: "지금 털린 곳"
+        CFBundleExecutable: now-hacked-desk
+        CFBundleShortVersionString: 1.1.1
+        CFBundleVersion: "1.1.1"
     entitlements:
       path: now-hacked-desk_iOS/now-hacked-desk_iOS.entitlements
     scheme:
