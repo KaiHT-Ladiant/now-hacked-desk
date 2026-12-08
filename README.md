@@ -2,7 +2,7 @@
 
 [now-hacked.com](https://now-hacked.com/)의 RSS 피드([feed.xml](https://now-hacked.com/feed.xml))를 받아 보여주는 데스크톱 클라이언트입니다. 비공식 프로그램이고, 사이트 운영자와는 관련이 없습니다.
 
-Windows, Linux, macOS(universal DMG) 패키지를 모두 제공합니다. [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 받을 수 있습니다.
+Windows, Linux, macOS(universal DMG), Android APK, iOS IPA를 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 받을 수 있습니다.
 
 ![실행 화면](docs/screenshot.png)
 
@@ -24,15 +24,19 @@ Windows, Linux, macOS(universal DMG) 패키지를 모두 제공합니다. [Relea
 
 ## 설치
 
-Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 `now-hacked-desk_1.0.2_x64-setup.exe`를 받아 실행하면 됩니다. 현재 사용자 폴더에 설치되고, 시작 메뉴 바로가기가 생깁니다. 바탕화면 바로가기는 설치가 끝날 때 선택할 수 있습니다.
+Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 `now-hacked-desk_1.1.0_x64-setup.exe`를 받아 실행하면 됩니다. 현재 사용자 폴더에 설치되고, 시작 메뉴 바로가기가 생깁니다. 바탕화면 바로가기는 설치가 끝날 때 선택할 수 있습니다.
 
 설치 파일에 코드 서명이 없어서 SmartScreen 경고가 뜰 수 있습니다. "추가 정보"를 누른 다음 "실행"을 고르면 됩니다.
 
 이 프로그램은 WebView2를 씁니다. Windows 10/11에는 대부분 이미 들어 있고, 없으면 설치 과정에서 받습니다.
 
-Linux는 같은 릴리스의 `now-hacked-desk_1.0.2_amd64.deb`를 쓰면 됩니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
+Linux는 같은 릴리스의 `now-hacked-desk_1.1.0_amd64.deb`를 쓰면 됩니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
 
-macOS는 같은 릴리스의 `now-hacked-desk_1.0.2_universal.dmg`를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
+macOS는 같은 릴리스의 `now-hacked-desk_1.1.0_universal.dmg`를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
+
+Android는 같은 릴리스의 `now-hacked-desk_1.1.0_universal.apk`를 설치합니다. 브라우저에서 받은 앱을 허용해야 합니다. 설정에서 이 출처를 허용한 뒤 APK를 여세요. 서명 키가 바뀌면 업데이트 대신 기존 앱을 지우고 다시 설치해야 합니다.
+
+iOS는 같은 릴리스의 `now-hacked-desk_1.1.0_unsigned.ipa`입니다. 서명이 없어서 그대로는 설치되지 않습니다. AltStore나 Sideloadly 같은 도구로 개인 Apple ID를 써서 다시 서명한 뒤 설치하세요. 무료 계정으로 서명한 앱은 7일 뒤에 만료됩니다.
 
 ## 소스에서 빌드
 
@@ -79,6 +83,8 @@ tests/               피드 fixture와 스모크 테스트
 
 - 설치 파일이 서명되지 않아 SmartScreen 경고가 납니다.
 - macOS 빌드에는 Developer ID 서명과 공증이 없습니다.
+- 모바일은 백그라운드에서 피드를 받지 않습니다. 앱을 다시 열거나 목록을 아래로 당겨 새로고침하며, 그때도 마지막 요청 이후 5분이 지나야 받아 옵니다.
+- iOS 패키지는 서명이 없는 IPA입니다. 개인 Apple ID로 다시 서명해야 하고, 무료 계정은 7일 뒤 만료됩니다.
 - 토스트 알림을 눌러도 창이 앞으로 오지는 않습니다.
 - 처음 실행할 때는 이미 올라와 있는 글을 새 글로 알리지 않습니다. 그 이후부터 새로 들어온 글만 알립니다.
 - 창을 숨겨 둔 채로 받은 새 글은 알림은 오지만, 프로그램을 완전히 종료했다가 다시 켜면 NEW 표시는 남아 있지 않습니다.
