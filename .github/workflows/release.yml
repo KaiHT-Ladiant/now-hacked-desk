@@ -187,6 +187,7 @@ jobs:
       - name: generate Xcode project
         run: |
           brew install xcodegen
+          mkdir -p src-tauri/gen/apple/Externals
           (cd src-tauri/gen/apple && xcodegen generate)
 
       - name: build unsigned iOS app

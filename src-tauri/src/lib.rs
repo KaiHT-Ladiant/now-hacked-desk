@@ -479,6 +479,7 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let b = tauri::Builder::default();
     #[cfg(desktop)]
