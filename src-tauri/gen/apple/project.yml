@@ -55,8 +55,8 @@ targets:
         CFBundleDisplayName: "지금 털린 곳"
         CFBundleName: "지금 털린 곳"
         CFBundleExecutable: now-hacked-desk
-        CFBundleShortVersionString: 1.1.1
-        CFBundleVersion: "1.1.1"
+        CFBundleShortVersionString: 1.1.2
+        CFBundleVersion: "1.1.2"
     entitlements:
       path: now-hacked-desk_iOS/now-hacked-desk_iOS.entitlements
     scheme:

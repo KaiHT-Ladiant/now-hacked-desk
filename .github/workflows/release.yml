@@ -75,7 +75,7 @@ jobs:
 
             Android: now-hacked-desk___VERSION___universal.apk. 알 수 없는 앱 설치를 허용해야 합니다. 저장소 비밀에 고정 키스토어가 없으면 CI가 만든 키로 서명하므로, 키가 바뀌면 지우고 다시 설치해야 합니다.
 
-            iOS: now-hacked-desk___VERSION___unsigned.ipa. 앱 폴더와 실행 파일 이름은 now-hacked-desk이고, 홈 화면 이름은 지금 털린 곳입니다. 서명이 없습니다. AltStore나 Sideloadly로 개인 Apple ID를 써서 다시 서명한 뒤 설치하세요. 무료 계정은 7일 뒤 만료됩니다.
+            iOS: now-hacked-desk___VERSION___unsigned.ipa. 앱 폴더와 실행 파일 이름은 now-hacked-desk이고, 홈 화면 이름은 지금 털린 곳입니다. 설치 뒤 빈 화면으로 뜨던 문제를 고쳤습니다. 서명이 없습니다. AltStore나 Sideloadly로 개인 Apple ID를 써서 다시 서명한 뒤 설치하세요. 무료 계정은 7일 뒤 만료됩니다.
 
             모바일은 백그라운드에서 피드를 받지 않습니다. 앱을 열거나 당겨서 새로고침하며, 최소 5분 간격을 지킵니다.
 
@@ -179,7 +179,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
       - name: install frontend dependencies
         run: npm ci
@@ -196,6 +196,13 @@ jobs:
           CODE_SIGNING_REQUIRED: "NO"
           CODE_SIGN_IDENTITY: ""
         run: |
+          # 릴리스 빌드는 frontendDist 를 바이너리에 넣는다. 번들 assets 에도 같은 파일을 넣어
+          # .app 안에서 index.html 이 보이는지 검사할 수 있게 한다.
+          rm -rf src-tauri/gen/apple/assets
+          mkdir -p src-tauri/gen/apple/assets
+          cp -R src/. src-tauri/gen/apple/assets/
+          find src-tauri/gen/apple/assets -name '.gitkeep' -delete
+          test -f src-tauri/gen/apple/assets/index.html
           npx tauri ios build --ci --export-method debugging || echo "tauri ios build exited $?, packaging the built .app"
           app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphoneos*' -name '*.app' -type d 2>/dev/null | head -1)
           if [ -z "$app" ]; then
@@ -234,6 +241,78 @@ jobs:
           test -f "$checked/$exec_name"
           test "$(plutil -extract CFBundleDisplayName raw "$checked/Info.plist")" = "지금 털린 곳"
           test "$(plutil -extract CFBundleName raw "$checked/Info.plist")" = "지금 털린 곳"
+          test -f "$checked/assets/index.html"
+          test -f "$checked/assets/app.js"
+          test -f "$checked/assets/style.css"
+          test -f "$checked/assets/util.js"
+          strings -a "$checked/now-hacked-desk" | grep -q '/index.html'
+          strings -a "$checked/now-hacked-desk" | grep -q '/app.js'
+          strings -a "$checked/now-hacked-desk" | grep -q '/style.css'
+          echo '--- assets ---'
+          find "$checked/assets" -maxdepth 1 -print
+
+      - name: iOS simulator screenshot
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project src-tauri/gen/apple/now-hacked-desk.xcodeproj \
+            -scheme now-hacked-desk_iOS \
+            -configuration release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          app=$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphonesimulator*' -name 'now-hacked-desk.app' -type d | head -1)
+          test -n "$app"
+          test -f "$app/assets/index.html"
+          udid=$(python3 - <<'PY'
+          import json, subprocess
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+          data = json.loads(raw)
+          for runtime, devs in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      raise SystemExit
+          raise SystemExit("no iPhone simulator")
+          PY
+          )
+          echo "simulator $udid"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          launch=$(xcrun simctl launch "$udid" kr.kaiht.now-hacked-desk)
+          echo "$launch"
+          pid=${launch##* }
+          sleep 8
+          xcrun simctl io "$udid" screenshot "$GITHUB_WORKSPACE/ios-simulator.png"
+          xcrun simctl spawn "$udid" kill -0 "$pid"
+          python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
+          python3 - <<'PY'
+          from PIL import Image
+          im = Image.open("ios-simulator.png").convert("RGB")
+          pix = list(im.resize((180, 390)).getdata())
+          n = len(pix)
+          lums = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in pix]
+          mean = sum(lums) / n
+          var = sum((x - mean) ** 2 for x in lums) / n
+          std = var ** 0.5
+          white = sum(1 for x in lums if x > 245) / n
+          print(f"mean={mean:.1f} std={std:.1f} white={white:.3f} size={im.size}")
+          if mean > 140 or mean < 8 or std < 6 or white > 0.7:
+              raise SystemExit("simulator screenshot looks blank")
+          PY
+
+      - name: upload simulator screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: ios-simulator.png
+          if-no-files-found: warn
 
       - name: upload IPA
         env:
