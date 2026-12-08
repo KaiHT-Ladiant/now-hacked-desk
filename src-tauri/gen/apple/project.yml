@@ -57,6 +57,12 @@ targets:
         CFBundleExecutable: now-hacked-desk
         CFBundleShortVersionString: 1.1.2
         CFBundleVersion: "1.1.2"
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: TaoSceneDelegate
     entitlements:
       path: now-hacked-desk_iOS/now-hacked-desk_iOS.entitlements
     scheme:
