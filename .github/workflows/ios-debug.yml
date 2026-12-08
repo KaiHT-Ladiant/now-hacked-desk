@@ -75,29 +75,32 @@ jobs:
             "$udid" kr.kaiht.now-hacked-desk
           sleep 30
           kill "$log_pid" || true
+          xcrun simctl spawn "$udid" log show --last 45s --style compact --predicate 'process == "now-hacked-desk"' > "$GITHUB_WORKSPACE/sim-app.log" || true
           xcrun simctl io "$udid" screenshot "$GITHUB_WORKSPACE/ios-simulator.png"
           echo '--- stderr ---'
           tail -150 "$GITHUB_WORKSPACE/sim-stderr.txt" || true
           echo '--- stdout ---'
           tail -80 "$GITHUB_WORKSPACE/sim-stdout.txt" || true
           echo '--- webkit log ---'
-          tail -200 "$GITHUB_WORKSPACE/sim-webkit.log" || true
+          tail -80 "$GITHUB_WORKSPACE/sim-webkit.log" || true
+          echo '--- app log ---'
+          tail -200 "$GITHUB_WORKSPACE/sim-app.log" || true
           python3 -m pip install --break-system-packages pillow
           python3 - <<'PY'
           from PIL import Image
           im = Image.open("ios-simulator.png").convert("RGB")
           w, h = im.size
-          body = im.crop((0, int(h * 0.08), w, h)).resize((160, 300))
-          pix = list(body.getdata())
+          lower = im.crop((0, int(h * 0.35), w, h)).resize((120, 200))
+          pix = list(lower.getdata())
           lums = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in pix]
           n = len(lums)
           mean = sum(lums) / n
           std = (sum((x - mean) ** 2 for x in lums) / n) ** 0.5
-          light = sum(1 for x in lums if x > 80) / n
-          print(f"body mean={mean:.1f} std={std:.1f} light={light:.3f} size={im.size}")
-          open("sim-verdict.txt", "w").write(f"mean={mean:.1f} std={std:.1f} light={light:.3f}\n")
-          if mean < 8 or (std < 8 and light < 0.01):
-              raise SystemExit("simulator body looks blank")
+          print(f"lower mean={mean:.1f} std={std:.1f} size={im.size}")
+          open("sim-verdict.txt", "w").write(f"lower mean={mean:.1f} std={std:.1f}\n")
+          # 피드 화면 배경은 #0c0e13 이라 아래쪽이 순흑이 아니다. 알림 배너만 있는 홈 화면은 아래가 검다.
+          if mean < 8:
+              raise SystemExit("lower screen is black; feed UI is not showing")
           PY
 
       - name: upload simulator artifacts
@@ -111,4 +114,5 @@ jobs:
             sim-stdout.txt
             sim-stderr.txt
             sim-webkit.log
+            sim-app.log
             sim-verdict.txt
