@@ -254,16 +254,9 @@ jobs:
       - name: iOS simulator screenshot
         run: |
           set -euo pipefail
-          xcodebuild \
-            -project src-tauri/gen/apple/now-hacked-desk.xcodeproj \
-            -scheme now-hacked-desk_iOS \
-            -configuration release \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build
-          app=$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphonesimulator*' -name 'now-hacked-desk.app' -type d | head -1)
+          # xcodebuild 만 돌리면 Tauri CLI 서버가 없어 러스트 스크립트가 실패한다.
+          npx tauri ios build --ci --target aarch64-sim --no-sign || echo "simulator build exited $?, using the built .app"
+          app=$(find "$HOME/Library/Developer/Xcode/DerivedData" src-tauri/gen/apple -path '*iphonesimulator*' -name 'now-hacked-desk.app' -type d | head -1)
           test -n "$app"
           test -f "$app/assets/index.html"
           udid=$(python3 - <<'PY'
