@@ -1,15 +1,21 @@
 {
   "productName": "now-hacked-desk",
   "app": {
+    "security": {
+      "csp": "default-src 'self' tauri: tauri://localhost; script-src 'self' tauri: tauri://localhost; style-src 'self' tauri: tauri://localhost; img-src 'self' data: tauri: tauri://localhost; font-src 'self' tauri: tauri://localhost; connect-src 'self' ipc: ipc://localhost http://ipc.localhost https://ipc.localhost tauri: tauri://localhost http://tauri.localhost https://tauri.localhost; object-src 'none'; base-uri 'self'"
+    },
     "windows": [
       {
         "label": "main",
         "title": "지금 털린 곳",
+        "width": 390,
+        "height": 844,
         "fullscreen": true,
         "resizable": true,
         "decorations": true,
         "transparent": false,
-        "visible": true
+        "visible": true,
+        "backgroundColor": [12, 14, 19, 255]
       }
     ]
   }
