@@ -322,7 +322,34 @@
   });
 
   setInterval(() => { if (!document.hidden) updateTimes(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { updateTimes(); showBanner(); renderStatus(); } });
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  document.body.classList.toggle('mobile', mobile);
+
+  function enablePullRefresh() {
+    const list = $('list');
+    let startY = 0;
+    let pulling = false;
+    list.addEventListener('touchstart', (e) => {
+      if (list.scrollTop <= 0) startY = e.touches[0].clientY;
+    }, { passive: true });
+    list.addEventListener('touchmove', (e) => {
+      if (list.scrollTop <= 0 && e.touches[0].clientY - startY > 72) pulling = true;
+    }, { passive: true });
+    list.addEventListener('touchend', () => {
+      if (!pulling) return;
+      pulling = false;
+      doRefresh(false);
+    });
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    updateTimes();
+    showBanner();
+    renderStatus();
+    // 모바일은 백그라운드 폴링이 없다. 다시 열면 최소 5분 간격을 지키며 받아 온다.
+    if (mobile) doRefresh(false);
+  });
 
   /* ---------- 시작 ---------- */
   (async function init() {
@@ -333,6 +360,10 @@
       s = await invoke('get_settings');
     }
     applySettings(s);
+    if (mobile) {
+      enablePullRefresh();
+      invoke('plugin:notification|request_permission').catch(() => {});
+    }
     doRefresh(true);
   })();
 })();

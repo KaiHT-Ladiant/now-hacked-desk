@@ -71,13 +71,158 @@ jobs:
 
             Linux: now-hacked-desk___VERSION___amd64.deb (Ubuntu 22.04 이상)
 
-            macOS: universal DMG. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine` 를 실행하세요.
+            macOS: now-hacked-desk___VERSION___universal.dmg. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
+
+            Android: now-hacked-desk___VERSION___universal.apk. 알 수 없는 앱 설치를 허용해야 합니다. 저장소 비밀에 고정 키스토어가 없으면 CI가 만든 키로 서명하므로, 키가 바뀌면 지우고 다시 설치해야 합니다.
+
+            iOS: now-hacked-desk___VERSION___unsigned.ipa. 서명이 없습니다. AltStore나 Sideloadly로 개인 Apple ID를 써서 다시 서명한 뒤 설치하세요. 무료 계정은 7일 뒤 만료됩니다.
+
+            모바일은 백그라운드에서 피드를 받지 않습니다. 앱을 열거나 당겨서 새로고침하며, 최소 5분 간격을 지킵니다.
 
             체크섬은 SHA256SUMS.txt를 보시면 됩니다.
 
+  android:
+    name: build (android)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: install Android SDK
+        run: |
+          set -euo pipefail
+          SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+          rm -rf "$SDK/cmdline-tools/latest"
+          mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13846066"
+          if [ ! -d "$SDK/platforms/android-37" ]; then
+            ln -s android-36 "$SDK/platforms/android-37"
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK/ndk/29.0.13846066" >> "$GITHUB_ENV"
+
+      - name: install frontend dependencies
+        run: npm ci
+
+      - name: signing key
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          ks="$RUNNER_TEMP/release.jks"
+          if [ -n "${ANDROID_KEYSTORE:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE" | base64 -d > "$ks"
+            alias="${ANDROID_KEY_ALIAS:-upload}"
+            pass="$ANDROID_KEY_PASSWORD"
+          else
+            alias=ci
+            pass=android
+            keytool -genkeypair -v -keystore "$ks" -alias "$alias" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$pass" -keypass "$pass" \
+              -dname "CN=now-hacked-desk CI, OU=CI, O=now-hacked-desk, L=Seoul, ST=Seoul, C=KR"
+          fi
+          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$ks" "$pass" "$alias" > src-tauri/gen/android/keystore.properties
+
+      - name: build universal APK
+        run: npx tauri android build --apk --ci
+
+      - name: upload APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; else
+            tag="v$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
+          fi
+          apk=$(find src-tauri/gen/android -path '*release*.apk' ! -name '*unsigned*' | head -1)
+          if [ -z "$apk" ]; then apk=$(find src-tauri/gen/android -name '*.apk' | head -1); fi
+          test -n "$apk"
+          ver=${tag#v}
+          out="now-hacked-desk_${ver}_universal.apk"
+          cp "$apk" "$out"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            gh release upload "$tag" "$out" --clobber && exit 0
+            sleep 15
+          done
+          exit 1
+
+  ios:
+    name: build (ios)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: install frontend dependencies
+        run: npm ci
+
+      - name: build unsigned iOS app
+        env:
+          CODE_SIGNING_ALLOWED: "NO"
+          CODE_SIGNING_REQUIRED: "NO"
+          CODE_SIGN_IDENTITY: ""
+        run: |
+          set +e
+          npx tauri ios build --ci --export-method debugging
+          set -e
+          app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphoneos*' -name '*.app' -type d 2>/dev/null | head -1)
+          if [ -z "$app" ]; then
+            app=$(find src-tauri/gen/apple src-tauri/target -name '*.app' -type d 2>/dev/null | head -1)
+          fi
+          test -n "$app"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$app" Payload/
+          ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          zip -r "now-hacked-desk_${ver}_unsigned.ipa" Payload
+
+      - name: upload IPA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; else
+            tag="v$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
+          fi
+          ver=${tag#v}
+          ipa="now-hacked-desk_${ver}_unsigned.ipa"
+          test -f "$ipa"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            gh release upload "$tag" "$ipa" --clobber && exit 0
+            sleep 15
+          done
+          exit 1
+
   checksums:
     name: SHA256SUMS
-    needs: build
+    needs: [build, android, ios]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -108,9 +253,8 @@ jobs:
           for f in dist/_*; do
             base=$(basename "$f")
             dest="dist/now-hacked-desk${base}"
-            if [[ ! -e "$dest" ]]; then
-              cp "$f" "$dest"
-            fi
+            # `_…` 가 이번 빌드다. 이미 있는 이름보다 이 파일을 우선한다.
+            cp -f "$f" "$dest"
             gh release upload "$tag" "$dest" --clobber
             gh release delete-asset "$tag" "$base" --yes
             rm -f "$f"

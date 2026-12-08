@@ -1,0 +1,3 @@
+target 'now-hacked-desk_iOS' do
+  platform :ios, '15.0'
+end
