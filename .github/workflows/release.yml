@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: --bundles nsis
+            rust_targets: ""
+          - platform: ubuntu-22.04
+            args: --bundles deb
+            rust_targets: ""
+          - platform: macos-latest
+            # 서명하지 않은 universal DMG (aarch64 + x64)
+            args: --target universal-apple-darwin --bundles dmg
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev
+
+      - name: install frontend dependencies
+        run: npm ci
+
+      - name: build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: __VERSION__
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+          releaseBody: |
+            macOS 메뉴 막대에서 쓸 수 있습니다. 피드는 마지막 요청 이후 최소 5분이 지나야 다시 받아 옵니다. 새로고침 버튼과 트레이의 ‘지금 새로고침’도 같습니다.
+
+            이 프로그램은 now-hacked.com 운영과 무관한 비공식 프로그램입니다. 공개된 RSS 피드만 읽습니다.
+
+            Windows: now-hacked-desk___VERSION___x64-setup.exe
+            서명이 없어서 SmartScreen 경고가 뜰 수 있습니다. "추가 정보"를 누른 다음 "실행"을 고르면 됩니다.
+
+            Linux: now-hacked-desk___VERSION___amd64.deb (Ubuntu 22.04 이상)
+
+            macOS: universal DMG. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine` 를 실행하세요.
+
+            체크섬은 SHA256SUMS.txt를 보시면 됩니다.
+
+  checksums:
+    name: SHA256SUMS
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: resolve tag
+        id: tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+            echo "name=v${ver}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: write SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.tag.outputs.name }}"
+          mkdir -p dist
+          gh release download "$tag" --dir dist --clobber
+          rm -f dist/SHA256SUMS.txt
+          (cd dist && sha256sum -- *) | tee SHA256SUMS.txt
+          gh release upload "$tag" SHA256SUMS.txt --clobber
