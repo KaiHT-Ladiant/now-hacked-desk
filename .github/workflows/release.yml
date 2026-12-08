@@ -103,18 +103,17 @@ jobs:
           rm -f dist/SHA256SUMS.txt
           # 제품명이 한글이면 릴리스 자산 이름에서 빠지고 `_1.0.2_...`처럼 남는다.
           # 화면의 앱 이름은 유지하고, 받는 파일 이름만 now-hacked-desk 로 맞춘다.
-          renamed=()
+          # 새 파일 업로드가 끝난 뒤에만 예전 자산을 지운다. 중간에 끊겨도 설치 파일은 남아 다시 실행할 수 있다.
           shopt -s nullglob
           for f in dist/_*; do
             base=$(basename "$f")
-            mv "$f" "dist/now-hacked-desk${base}"
-            renamed+=("$base")
+            dest="dist/now-hacked-desk${base}"
+            if [[ ! -e "$dest" ]]; then
+              cp "$f" "$dest"
+            fi
+            gh release upload "$tag" "$dest" --clobber
+            gh release delete-asset "$tag" "$base" --yes
+            rm -f "$f"
           done
-          if ((${#renamed[@]})); then
-            for old in "${renamed[@]}"; do
-              gh release delete-asset "$tag" "$old" --yes
-            done
-            gh release upload "$tag" dist/now-hacked-desk_* --clobber
-          fi
           (cd dist && sha256sum -- *) | tee SHA256SUMS.txt
           gh release upload "$tag" SHA256SUMS.txt --clobber
