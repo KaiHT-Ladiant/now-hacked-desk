@@ -9,9 +9,14 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
+#[cfg(desktop)]
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+#[cfg(desktop)]
+use tauri::WindowEvent;
+use tauri::{AppHandle, Emitter, Manager};
+#[cfg(desktop)]
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
@@ -79,6 +84,7 @@ struct FetchDisk {
 
 /// 어떤 경로로 피드를 요청했는지. HTTP는 모두 fetch_and_apply 한 곳에서만 나간다.
 #[derive(Clone, Copy)]
+#[allow(dead_code)]
 enum FetchCause {
     /// 창의 새로고침 버튼
     Manual,
@@ -100,6 +106,7 @@ struct AppState {
     fetch_seq: Mutex<u64>,
     fetch_lock: Mutex<()>,
     wake: Mutex<mpsc::Sender<()>>,
+    #[cfg(desktop)]
     pin_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
 }
 
@@ -265,10 +272,12 @@ fn poll_interval_secs(lite: bool) -> u64 {
     if lite { POLL_LITE } else { POLL_NORMAL }
 }
 
+#[cfg(desktop)]
 fn poll_secs(app: &AppHandle) -> u64 {
     poll_interval_secs(app.state::<AppState>().settings.lock().unwrap().lite)
 }
 
+#[cfg(desktop)]
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         #[cfg(target_os = "macos")]
@@ -284,6 +293,7 @@ fn show_window(app: &AppHandle) {
 }
 
 /// 트레이로 숨기고 작업 표시줄에서 뺀다. 처음 한 번만 안내 토스트를 띄운다.
+#[cfg(desktop)]
 fn hide_to_tray(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     let visible = w.is_visible().unwrap_or(false);
@@ -321,6 +331,10 @@ fn hide_to_tray(app: &AppHandle) {
     }
 }
 
+#[cfg(mobile)]
+fn hide_to_tray(_app: &AppHandle) {}
+
+#[cfg(desktop)]
 fn toggle_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
@@ -348,7 +362,10 @@ fn settings_view(app: &AppHandle) -> SettingsView {
         always_on_top: s.always_on_top,
         lite: s.lite,
         lite_user_set: s.lite_user_set,
+        #[cfg(desktop)]
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        #[cfg(mobile)]
+        autostart: false,
         version: env!("CARGO_PKG_VERSION"),
         poll_minutes: poll_interval_secs(s.lite) / 60,
         opacity: clamp_opacity(s.opacity),
@@ -366,9 +383,11 @@ fn apply_pin(app: &AppHandle, on: bool) {
         s.always_on_top = on;
         save_json(&st.dir.join("settings.json"), &*s);
     }
+    #[cfg(desktop)]
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_always_on_top(on);
     }
+    #[cfg(desktop)]
     if let Some(item) = st.pin_item.lock().unwrap().as_ref() {
         let _ = item.set_checked(on);
     }
@@ -414,10 +433,17 @@ fn set_opacity(app: AppHandle, value: u8) {
 
 #[tauri::command]
 fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
-    let mgr = app.autolaunch();
-    let r = if on { mgr.enable() } else { mgr.disable() };
-    r.map_err(|e| e.to_string())?;
-    emit_settings(&app);
+    #[cfg(desktop)]
+    {
+        let mgr = app.autolaunch();
+        let r = if on { mgr.enable() } else { mgr.disable() };
+        r.map_err(|e| e.to_string())?;
+        emit_settings(&app);
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, on);
+    }
     Ok(())
 }
 
@@ -454,18 +480,18 @@ fn quit_app(app: AppHandle) {
 }
 
 pub fn run() {
-    let mut b = tauri::Builder::default();
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        b = b.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)));
-    }
+    let b = tauri::Builder::default();
+    #[cfg(desktop)]
+    let b = b
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])));
     b.plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .invoke_handler(tauri::generate_handler![
             get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app
         ])
         .setup(|app| {
+            #[cfg(desktop)]
             let handle = app.handle().clone();
             let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("now-hacked-desk"));
             let _ = std::fs::create_dir_all(&dir);
@@ -473,6 +499,8 @@ pub fn run() {
             let seen: SeenStore = load_json(&dir.join("seen.json"));
             let disk: FetchDisk = load_json(&dir.join("fetch.json"));
             let (tx, rx) = mpsc::channel::<()>();
+            #[cfg(mobile)]
+            drop(rx);
             app.manage(AppState {
                 dir,
                 settings: Mutex::new(settings.clone()),
@@ -482,10 +510,19 @@ pub fn run() {
                 fetch_seq: Mutex::new(0),
                 fetch_lock: Mutex::new(()),
                 wake: Mutex::new(tx),
+                #[cfg(desktop)]
                 pin_item: Mutex::new(None),
             });
 
-            // 트레이
+            #[cfg(mobile)]
+            {
+                // 앱이 떠 있는 동안만 알림을 쓴다. 백그라운드 서비스는 두지 않는다.
+                let _ = app.notification().request_permission();
+            }
+
+            // 트레이 (데스크톱만. macOS 메뉴 막대도 같은 경로)
+            #[cfg(desktop)]
+            {
             let m_toggle = MenuItem::with_id(app, "toggle", "보이기 / 숨기기", true, None::<&str>)?;
             let m_refresh = MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?;
             let m_pin = CheckMenuItem::with_id(app, "pin", "항상 위에", true, settings.always_on_top, None::<&str>)?;
@@ -524,8 +561,10 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            }
 
             // 창
+            #[cfg(desktop)]
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_always_on_top(settings.always_on_top);
                 #[cfg(target_os = "macos")]
@@ -542,9 +581,8 @@ pub fn run() {
                 }
             }
 
-            // 백그라운드 폴링 (창이 숨겨져 있어도 동작).
-            // 대기는 일반 5분, 라이트 15분이다. 시작 직후 조회와 겹치면 fetch_and_apply 가
-            // 최소 5분을 채울 때까지 HTTP를 미루고, 남은 시간 뒤에 한 번만 다시 시도한다.
+            // 백그라운드 폴링은 데스크톱만. 모바일은 포그라운드와 당겨서 새로고침만 쓰고, 서비스는 두지 않는다.
+            #[cfg(desktop)]
             std::thread::spawn(move || loop {
                 match rx.recv_timeout(Duration::from_secs(poll_secs(&handle))) {
                     Ok(()) => continue, // 설정 변경 → 주기 다시 계산
@@ -572,6 +610,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(desktop)]
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
@@ -585,6 +624,8 @@ pub fn run() {
                 }
                 _ => {}
             }
+            #[cfg(mobile)]
+            let _ = (window, event);
         })
         .run(tauri::generate_context!())
         .expect("error while running app");
