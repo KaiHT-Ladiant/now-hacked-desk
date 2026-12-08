@@ -1,9 +1,10 @@
 {
   "name": "now-hacked-desk",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "지금 털린 곳 — 데스크톱 뉴스 클라이언트 (Tauri 2)",
   "scripts": {
+    "tauri": "tauri",
     "dev": "tauri dev",
     "test": "node tests/smoke.test.js && cargo test --manifest-path src-tauri/Cargo.toml",
     "build:win": "tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis",
