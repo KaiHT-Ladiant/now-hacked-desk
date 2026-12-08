@@ -14,8 +14,7 @@
         "resizable": true,
         "decorations": true,
         "transparent": false,
-        "visible": true,
-        "backgroundColor": [12, 14, 19, 255]
+        "visible": true
       }
     ]
   }
