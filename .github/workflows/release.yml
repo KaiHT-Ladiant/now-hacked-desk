@@ -183,6 +183,11 @@ jobs:
       - name: install frontend dependencies
         run: npm ci
 
+      - name: generate Xcode project
+        run: |
+          brew install xcodegen
+          (cd src-tauri/gen/apple && xcodegen generate)
+
       - name: build unsigned iOS app
         env:
           CODE_SIGNING_ALLOWED: "NO"
@@ -191,12 +196,16 @@ jobs:
         run: |
           set +e
           npx tauri ios build --ci --export-method debugging
+          status=$?
           set -e
           app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphoneos*' -name '*.app' -type d 2>/dev/null | head -1)
           if [ -z "$app" ]; then
-            app=$(find src-tauri/gen/apple src-tauri/target -name '*.app' -type d 2>/dev/null | head -1)
+            app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | head -1)
           fi
-          test -n "$app"
+          if [ -z "$app" ]; then
+            echo "iOS .app was not produced (tauri ios build exit $status)"
+            exit 1
+          fi
           rm -rf Payload
           mkdir Payload
           cp -R "$app" Payload/
