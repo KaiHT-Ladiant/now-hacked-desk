@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>지금 털린 곳</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,14 +15,14 @@
       <span class="live" title="실시간 피드" aria-hidden="true"></span>
     </div>
     <div class="win-btns">
-      <button id="btn-pin" class="wbtn" title="항상 위에" aria-pressed="false">
+      <button id="btn-pin" class="wbtn desktop-only" title="항상 위에" aria-pressed="false">
         <svg viewBox="0 0 24 24"><path d="M14 3l7 7-2 1-3-1-4 4 1 5-2 2-3-5-5 5-1-1 5-5-5-3 2-2 5 1 4-4-1-3z"/></svg>
       </button>
       <button id="btn-settings" class="wbtn" title="설정" aria-pressed="false">
         <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 5.1l1.6 1.2-2 3.4-1.9-.7c-.5.4-1.1.8-1.7 1l-.3 2h-4l-.3-2c-.6-.2-1.2-.6-1.7-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-2.2L3.6 10.2l2-3.4 1.9.7c.5-.4 1.1-.8 1.7-1l.3-2h4l.3 2c.6.2 1.2.6 1.7 1l1.9-.7 2 3.4-1.6 1.2c.1.7.1 1.5 0 2.2z"/></svg>
       </button>
-      <button id="btn-min" class="wbtn" title="트레이로 내리기"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-      <button id="btn-close" class="wbtn close" title="트레이로 숨기기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="btn-min" class="wbtn desktop-only" title="트레이로 내리기"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="btn-close" class="wbtn close desktop-only" title="트레이로 숨기기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </header>
   <div class="progress" id="progress"></div>
@@ -45,13 +45,13 @@
 
   <aside class="sheet" id="sheet" aria-hidden="true">
     <h2>설정</h2>
-    <label class="row"><span><b>항상 위에</b><small>다른 창 위에 고정</small></span>
+    <label class="row desktop-only"><span><b>항상 위에</b><small>다른 창 위에 고정</small></span>
       <input type="checkbox" id="opt-pin" class="switch"></label>
-    <label class="row"><span><b>로그인 시 자동 실행</b><small>트레이에 숨겨진 채로 시작</small></span>
+    <label class="row desktop-only"><span><b>로그인 시 자동 실행</b><small>트레이에 숨겨진 채로 시작</small></span>
       <input type="checkbox" id="opt-autostart" class="switch"></label>
     <label class="row"><span><b>라이트 모드</b><small>저사양 PC용 · 효과 끄기, 30건만, 15분마다 갱신</small></span>
       <input type="checkbox" id="opt-lite" class="switch"></label>
-    <label class="row" id="opacity-row"><span><b>창 투명도</b><small id="opacity-note">배경만 투명해지고, 글자는 그대로입니다</small></span>
+    <label class="row desktop-only" id="opacity-row"><span><b>창 투명도</b><small id="opacity-note">배경만 투명해지고, 글자는 그대로입니다</small></span>
       <span class="slider-wrap">
         <input type="range" id="opt-opacity" min="60" max="100" step="1" value="100">
         <span id="opacity-val">100%</span>
