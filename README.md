@@ -2,7 +2,7 @@
 
 [now-hacked.com](https://now-hacked.com/)의 RSS 피드([feed.xml](https://now-hacked.com/feed.xml))를 받아 보여주는 데스크톱 클라이언트입니다. 비공식 프로그램이고, 사이트 운영자와는 관련이 없습니다.
 
-Windows를 먼저 보고 만들었고, Linux용 패키지도 있습니다.
+Windows, Linux, macOS(universal DMG) 패키지를 모두 제공합니다. [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 받을 수 있습니다.
 
 ![실행 화면](docs/screenshot.png)
 
@@ -32,7 +32,7 @@ Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)
 
 Linux는 같은 릴리스의 `now-hacked-desk_1.0.2_amd64.deb`를 쓰면 됩니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
 
-macOS는 같은 릴리스의 universal DMG를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine` 를 실행하세요.
+macOS는 같은 릴리스의 `now-hacked-desk_1.0.2_universal.dmg`를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
 
 ## 소스에서 빌드
 
@@ -69,7 +69,7 @@ src-tauri/           Tauri 2 / Rust
 tests/               피드 fixture와 스모크 테스트
 ```
 
-설정과 본 글 목록은 Windows에서는 `%APPDATA%\kr.kaiht.now-hacked-desk\`, Linux에서는 `~/.local/share/kr.kaiht.now-hacked-desk\`, macOS에서는 `~/Library/Application Support/kr.kaiht.now-hacked-desk/`에 저장됩니다. 마지막 피드 요청 시각과 받아 둔 항목은 같은 폴더의 `fetch.json`에 남아, 프로그램을 다시 켜도 5분 간격이 유지됩니다.
+설정과 본 글 목록은 Windows에서는 `%APPDATA%\kr.kaiht.now-hacked-desk\`, Linux에서는 `~/.local/share/kr.kaiht.now-hacked-desk/`, macOS에서는 `~/Library/Application Support/kr.kaiht.now-hacked-desk/`에 저장됩니다. 마지막 피드 요청 시각과 받아 둔 항목은 같은 폴더의 `fetch.json`에 남아, 프로그램을 다시 켜도 5분 간격이 유지됩니다.
 
 ## 보안
 
@@ -78,6 +78,7 @@ tests/               피드 fixture와 스모크 테스트
 ## 알려진 제한
 
 - 설치 파일이 서명되지 않아 SmartScreen 경고가 납니다.
+- macOS 빌드에는 Developer ID 서명과 공증이 없습니다.
 - 토스트 알림을 눌러도 창이 앞으로 오지는 않습니다.
 - 처음 실행할 때는 이미 올라와 있는 글을 새 글로 알리지 않습니다. 그 이후부터 새로 들어온 글만 알립니다.
 - 창을 숨겨 둔 채로 받은 새 글은 알림은 오지만, 프로그램을 완전히 종료했다가 다시 켜면 NEW 표시는 남아 있지 않습니다.
