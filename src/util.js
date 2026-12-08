@@ -62,7 +62,28 @@
     return true;
   }
 
-  const api = { relTime, fmtKst, fmtKstFull, fmtKstDate, fmtClock, catKey, capItems, sameIds };
+  // 최소 간격에 걸렸을 때 남은 시간. 1ms 라도 남으면 최소 1초.
+  function fmtRemain(ms) {
+    if (!(ms > 0)) return '0초';
+    const total = Math.ceil(ms / 1000);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    if (m <= 0) return s + '초';
+    if (s === 0) return m + '분';
+    return m + '분 ' + s + '초';
+  }
+
+  function cooldownCopy(ms) {
+    const remain = fmtRemain(ms);
+    return {
+      remain: remain,
+      status: remain + ' 후 새로고침 가능',
+      notice: '아직 새로고침할 수 없습니다. ' + remain + ' 남았습니다.',
+      title: remain + ' 후에 새로고침할 수 있습니다',
+    };
+  }
+
+  const api = { relTime, fmtKst, fmtKstFull, fmtKstDate, fmtClock, catKey, capItems, sameIds, fmtRemain, cooldownCopy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Util = api;
 })(typeof window !== 'undefined' ? window : globalThis);

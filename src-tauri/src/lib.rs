@@ -63,6 +63,31 @@ struct Payload {
     new_ids: Vec<String>,
     fetched_at: i64,
     error: Option<String>,
+    /// 최소 간격 때문에 요청하지 않았으면 다음 요청까지 남은 시간(ms). 0이면 제한에 걸리지 않음.
+    retry_after_ms: i64,
+    /// 응답 순서. 늦게 도착한 이전 결과는 화면의 간격 안내를 지우지 않는다.
+    fetch_seq: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct FetchDisk {
+    #[serde(default)]
+    last_fetch_ms: i64,
+    #[serde(default)]
+    items: Vec<Item>,
+}
+
+/// 어떤 경로로 피드를 요청했는지. HTTP는 모두 fetch_and_apply 한 곳에서만 나간다.
+#[derive(Clone, Copy)]
+enum FetchCause {
+    /// 창의 새로고침 버튼
+    Manual,
+    /// 트레이 / macOS 메뉴 막대 "지금 새로고침"
+    Tray,
+    /// 앱 시작 시 한 번
+    Startup,
+    /// 백그라운드 주기
+    Background,
 }
 
 struct AppState {
@@ -70,6 +95,9 @@ struct AppState {
     settings: Mutex<Settings>,
     seen: Mutex<SeenStore>,
     latest: Mutex<Vec<Item>>,
+    /// 마지막 피드 HTTP를 시작한 시각(epoch ms). 0이면 아직 없음. fetch_lock 안에서만 다룬다.
+    last_fetch_ms: Mutex<i64>,
+    fetch_seq: Mutex<u64>,
     fetch_lock: Mutex<()>,
     wake: Mutex<mpsc::Sender<()>>,
     pin_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
@@ -123,10 +151,78 @@ fn toast(app: &AppHandle, items: &[Item], new_ids: &[String]) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
+fn toast_cooldown(app: &AppHandle, remaining_ms: i64) {
+    let _ = app
+        .notification()
+        .builder()
+        .title("지금 털린 곳")
+        .body(feed::cooldown_notice(remaining_ms))
+        .show();
+}
+
+fn window_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+        .unwrap_or(false)
+}
+
+fn save_fetch(dir: &PathBuf, last_fetch_ms: i64, items: &[Item]) {
+    save_json(&dir.join("fetch.json"), &FetchDisk { last_fetch_ms, items: items.to_vec() });
+}
+
+fn next_seq(st: &AppState) -> u64 {
+    let mut n = st.fetch_seq.lock().unwrap();
+    *n += 1;
+    *n
+}
+
+fn announce_new(cause: FetchCause) -> bool {
+    !matches!(cause, FetchCause::Manual)
+}
+
 /// 피드를 받아 새 항목을 판별하고 seen 저장. 직렬화됨.
-fn fetch_and_apply(app: &AppHandle, allow_toast: bool) -> Payload {
+/// 수동 버튼, 트레이/macOS 메뉴 막대, 시작, 백그라운드가 모두 이 함수만 호출한다.
+/// 마지막 HTTP 이후 5분이 지나기 전에는 네트워크 요청을 만들지 않는다.
+fn fetch_and_apply(app: &AppHandle, cause: FetchCause) -> Payload {
     let st = app.state::<AppState>();
     let _g = st.fetch_lock.lock().unwrap();
+    let seq = next_seq(&st);
+    let now = now_ms();
+    let mut last_slot = st.last_fetch_ms.lock().unwrap();
+    let mut gate = feed::FetchGate { last_fetch_ms: *last_slot };
+    if let Err(remaining) = gate.try_acquire(now) {
+        // 시계가 저장된 시각보다 뒤면 게이트가 기준을 지금으로 옮긴다. 그 시각을 남겨야
+        // 5분을 기다려도 같은 미래 시각에 다시 막히지 않는다.
+        let rebased = gate.last_fetch_ms != *last_slot;
+        if rebased {
+            *last_slot = gate.last_fetch_ms;
+        }
+        let fetched_at = *last_slot;
+        drop(last_slot);
+        let items = st.latest.lock().unwrap().clone();
+        if rebased {
+            save_fetch(&st.dir, fetched_at, &items);
+        }
+        // 창이 가려진 채 트레이/메뉴 막대에서 눌렀으면 알림으로 남은 시간을 보여 준다.
+        if matches!(cause, FetchCause::Tray) && !window_visible(app) {
+            toast_cooldown(app, remaining);
+        }
+        return Payload {
+            items,
+            new_ids: vec![],
+            fetched_at,
+            error: None,
+            retry_after_ms: remaining,
+            fetch_seq: seq,
+        };
+    }
+    *last_slot = gate.last_fetch_ms;
+    let last_ms = *last_slot;
+    drop(last_slot);
+    let cached = st.latest.lock().unwrap().clone();
+    // 요청을 시작한 시각을 먼저 남긴다. 실패해도, 앱을 다시 켜도 5분 안에서는 다시 치지 않는다.
+    save_fetch(&st.dir, last_ms, &cached);
+
     match http_get(FEED_URL).and_then(|x| feed::parse_feed(&x)) {
         Ok(items) => {
             let mut seen = st.seen.lock().unwrap();
@@ -147,22 +243,30 @@ fn fetch_and_apply(app: &AppHandle, allow_toast: bool) -> Payload {
             save_json(&st.dir.join("seen.json"), &*seen);
             drop(seen);
             *st.latest.lock().unwrap() = items.clone();
-            if allow_toast && !new_ids.is_empty() && !window_active(app) {
+            save_fetch(&st.dir, last_ms, &items);
+            if announce_new(cause) && !new_ids.is_empty() && !window_active(app) {
                 toast(app, &items, &new_ids);
             }
-            Payload { items, new_ids, fetched_at: now_ms(), error: None }
+            Payload { items, new_ids, fetched_at: now_ms(), error: None, retry_after_ms: 0, fetch_seq: seq }
         }
         Err(e) => Payload {
             items: st.latest.lock().unwrap().clone(),
             new_ids: vec![],
             fetched_at: now_ms(),
             error: Some(e),
+            retry_after_ms: 0,
+            fetch_seq: seq,
         },
     }
 }
 
+/// 백그라운드 대기 시간. 일반 5분, 라이트 15분. 둘 다 최소 간격(5분) 이상이다.
+fn poll_interval_secs(lite: bool) -> u64 {
+    if lite { POLL_LITE } else { POLL_NORMAL }
+}
+
 fn poll_secs(app: &AppHandle) -> u64 {
-    if app.state::<AppState>().settings.lock().unwrap().lite { POLL_LITE } else { POLL_NORMAL }
+    poll_interval_secs(app.state::<AppState>().settings.lock().unwrap().lite)
 }
 
 fn show_window(app: &AppHandle) {
@@ -246,7 +350,7 @@ fn settings_view(app: &AppHandle) -> SettingsView {
         lite_user_set: s.lite_user_set,
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: env!("CARGO_PKG_VERSION"),
-        poll_minutes: if s.lite { POLL_LITE / 60 } else { POLL_NORMAL / 60 },
+        poll_minutes: poll_interval_secs(s.lite) / 60,
         opacity: clamp_opacity(s.opacity),
     }
 }
@@ -320,7 +424,8 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
 #[tauri::command]
 async fn refresh(app: AppHandle, startup: bool) -> Payload {
     let a = app.clone();
-    tauri::async_runtime::spawn_blocking(move || fetch_and_apply(&a, startup))
+    let cause = if startup { FetchCause::Startup } else { FetchCause::Manual };
+    tauri::async_runtime::spawn_blocking(move || fetch_and_apply(&a, cause))
         .await
         .unwrap_or_default()
 }
@@ -366,12 +471,15 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&dir);
             let settings: Settings = load_json(&dir.join("settings.json"));
             let seen: SeenStore = load_json(&dir.join("seen.json"));
+            let disk: FetchDisk = load_json(&dir.join("fetch.json"));
             let (tx, rx) = mpsc::channel::<()>();
             app.manage(AppState {
                 dir,
                 settings: Mutex::new(settings.clone()),
                 seen: Mutex::new(seen),
-                latest: Mutex::new(Vec::new()),
+                latest: Mutex::new(disk.items),
+                last_fetch_ms: Mutex::new(disk.last_fetch_ms),
+                fetch_seq: Mutex::new(0),
                 fetch_lock: Mutex::new(()),
                 wake: Mutex::new(tx),
                 pin_item: Mutex::new(None),
@@ -395,10 +503,11 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, ev| match ev.id().as_ref() {
                     "toggle" => toggle_window(app),
+                    // Windows/Linux 트레이와 macOS 메뉴 막대가 같은 "지금 새로고침" 항목을 쓴다.
                     "refresh" => {
                         let a = app.clone();
                         std::thread::spawn(move || {
-                            let p = fetch_and_apply(&a, true);
+                            let p = fetch_and_apply(&a, FetchCause::Tray);
                             let _ = a.emit("feed", p);
                         });
                     }
@@ -433,13 +542,29 @@ pub fn run() {
                 }
             }
 
-            // 백그라운드 폴링 (창이 숨겨져 있어도 동작) — 5분(라이트 15분)
+            // 백그라운드 폴링 (창이 숨겨져 있어도 동작).
+            // 대기는 일반 5분, 라이트 15분이다. 시작 직후 조회와 겹치면 fetch_and_apply 가
+            // 최소 5분을 채울 때까지 HTTP를 미루고, 남은 시간 뒤에 한 번만 다시 시도한다.
             std::thread::spawn(move || loop {
                 match rx.recv_timeout(Duration::from_secs(poll_secs(&handle))) {
                     Ok(()) => continue, // 설정 변경 → 주기 다시 계산
                     Err(mpsc::RecvTimeoutError::Timeout) => {
-                        let p = fetch_and_apply(&handle, true);
-                        let _ = handle.emit("feed", p);
+                        let p = fetch_and_apply(&handle, FetchCause::Background);
+                        if p.retry_after_ms > 0 {
+                            let extra = Duration::from_millis(p.retry_after_ms.max(0) as u64);
+                            match rx.recv_timeout(extra) {
+                                Ok(()) => continue,
+                                Err(mpsc::RecvTimeoutError::Timeout) => {
+                                    let p2 = fetch_and_apply(&handle, FetchCause::Background);
+                                    if p2.retry_after_ms == 0 {
+                                        let _ = handle.emit("feed", p2);
+                                    }
+                                }
+                                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                            }
+                        } else {
+                            let _ = handle.emit("feed", p);
+                        }
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
@@ -463,4 +588,52 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_poll_is_five_or_fifteen_minutes() {
+        assert_eq!(POLL_NORMAL, 5 * 60);
+        assert_eq!(POLL_LITE, 15 * 60);
+        assert_eq!(poll_interval_secs(false), POLL_NORMAL);
+        assert_eq!(poll_interval_secs(true), POLL_LITE);
+        let min_secs = (feed::MIN_FETCH_INTERVAL_MS / 1000) as u64;
+        assert_eq!(min_secs, 5 * 60);
+        assert!(poll_interval_secs(false) >= min_secs);
+        assert!(poll_interval_secs(true) >= min_secs);
+        assert_eq!(poll_interval_secs(false) / 60, 5);
+        assert_eq!(poll_interval_secs(true) / 60, 15);
+    }
+
+    #[test]
+    fn fetch_disk_roundtrip_keeps_the_stamp() {
+        let disk = FetchDisk { last_fetch_ms: 1_700_000_000_000, items: vec![] };
+        let s = serde_json::to_string(&disk).unwrap();
+        let back: FetchDisk = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.last_fetch_ms, disk.last_fetch_ms);
+        let partial: FetchDisk = serde_json::from_str(r#"{"last_fetch_ms":42}"#).unwrap();
+        assert_eq!(partial.last_fetch_ms, 42);
+        assert!(partial.items.is_empty());
+    }
+
+    #[test]
+    fn every_fetch_path_goes_through_the_gate() {
+        let src = include_str!("lib.rs");
+        // 수동/시작 명령, 트레이(macOS 메뉴 막대 포함), 백그라운드 본시도, 백그라운드 재시도.
+        // 검색 문자열은 이 테스트 소스에 그대로 있으면 세니까, 조각을 이어 붙인다.
+        let call = ["fetch_and_apply", "(&"].concat();
+        let http = ["http_get", "(FEED_URL)"].concat();
+        assert_eq!(src.matches(call.as_str()).count(), 4);
+        assert_eq!(src.matches(http.as_str()).count(), 1);
+        for cause in ["Manual", "Tray", "Startup", "Background"] {
+            assert!(src.contains(&format!("FetchCause::{cause}")), "{cause}");
+        }
+        let macos = include_str!("macos.rs");
+        assert!(!macos.contains("http_get"));
+        assert!(!macos.contains("fetch_and_apply"));
+        assert!(!macos.contains("FEED_URL"));
+    }
 }

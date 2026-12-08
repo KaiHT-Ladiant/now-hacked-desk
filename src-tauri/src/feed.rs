@@ -111,6 +111,75 @@ pub fn diff_new(items: &[Item], seen: &HashSet<String>) -> Vec<String> {
     items.iter().filter(|i| !seen.contains(&i.id)).map(|i| i.id.clone()).collect()
 }
 
+/// 피드 HTTP 요청 사이의 최소 간격. 모든 조회 경로가 이 값을 넘기 전에는 다시 받지 않는다.
+pub const MIN_FETCH_INTERVAL_MS: i64 = 5 * 60 * 1000;
+
+/// 마지막 네트워크 요청 시각. 0 이면 아직 요청한 적이 없다.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FetchGate {
+    pub last_fetch_ms: i64,
+}
+
+impl FetchGate {
+    /// 지금 요청해도 되면 0, 아니면 기다려야 하는 시간(ms).
+    pub fn remaining_ms(&self, now_ms: i64) -> i64 {
+        remaining_ms(self.last_fetch_ms, now_ms, MIN_FETCH_INTERVAL_MS)
+    }
+
+    /// 허용되면 시각을 기록한다.
+    /// 간격 안이면 시각을 그대로 두고 남은 시간을 돌려준다.
+    /// 저장된 시각이 현재보다 미래이면 지금으로 다시 잡아, 한 간격만 기다리고 다음엔 풀리게 한다.
+    pub fn try_acquire(&mut self, now_ms: i64) -> Result<(), i64> {
+        let now_ms = now_ms.max(0);
+        if self.last_fetch_ms <= 0 {
+            self.last_fetch_ms = now_ms;
+            return Ok(());
+        }
+        if now_ms > 0 && now_ms < self.last_fetch_ms {
+            self.last_fetch_ms = now_ms;
+        }
+        let wait = self.remaining_ms(now_ms);
+        if wait > 0 {
+            Err(wait)
+        } else {
+            self.last_fetch_ms = now_ms;
+            Ok(())
+        }
+    }
+}
+
+pub fn remaining_ms(last_fetch_ms: i64, now_ms: i64, min_ms: i64) -> i64 {
+    if last_fetch_ms <= 0 || min_ms <= 0 {
+        return 0;
+    }
+    if now_ms < last_fetch_ms {
+        return min_ms;
+    }
+    let elapsed = now_ms - last_fetch_ms;
+    if elapsed >= min_ms { 0 } else { min_ms - elapsed }
+}
+
+/// 남은 시간을 화면/알림에 쓸 한국어로. 1ms 라도 남으면 최소 1초로 올린다.
+pub fn format_remain_ko(ms: i64) -> String {
+    if ms <= 0 {
+        return "0초".to_string();
+    }
+    let total = (ms + 999) / 1000;
+    let m = total / 60;
+    let s = total % 60;
+    if m <= 0 {
+        format!("{s}초")
+    } else if s == 0 {
+        format!("{m}분")
+    } else {
+        format!("{m}분 {s}초")
+    }
+}
+
+pub fn cooldown_notice(remaining_ms: i64) -> String {
+    format!("아직 새로고침할 수 없습니다. {} 남았습니다.", format_remain_ko(remaining_ms))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,5 +232,58 @@ mod tests {
     fn rejects_garbage_and_doctype() {
         assert!(parse_feed("<html></html>").is_err());
         assert!(parse_feed("<!DOCTYPE x [<!ENTITY a \"b\">]><rss/>").is_err());
+    }
+
+    #[test]
+    fn min_interval_is_five_minutes() {
+        assert_eq!(MIN_FETCH_INTERVAL_MS, 5 * 60 * 1000);
+    }
+
+    #[test]
+    fn gate_blocks_until_five_minutes_elapse() {
+        let mut g = FetchGate { last_fetch_ms: 0 };
+        assert_eq!(g.remaining_ms(10_000), 0);
+        assert!(g.try_acquire(10_000).is_ok());
+        assert_eq!(g.last_fetch_ms, 10_000);
+
+        let almost = 10_000 + MIN_FETCH_INTERVAL_MS - 1;
+        assert_eq!(g.try_acquire(almost).unwrap_err(), 1);
+        assert_eq!(g.last_fetch_ms, 10_000, "거절된 요청은 시각을 밀지 않는다");
+
+        let ready = 10_000 + MIN_FETCH_INTERVAL_MS;
+        assert_eq!(g.remaining_ms(ready), 0);
+        assert!(g.try_acquire(ready).is_ok());
+        assert_eq!(g.last_fetch_ms, ready);
+    }
+
+    #[test]
+    fn future_stamp_waits_one_interval_then_allows() {
+        let mut g = FetchGate { last_fetch_ms: 1_000 + 86_400_000 };
+        assert_eq!(g.remaining_ms(1_000), MIN_FETCH_INTERVAL_MS);
+        assert_eq!(g.try_acquire(1_000).unwrap_err(), MIN_FETCH_INTERVAL_MS);
+        assert_eq!(g.last_fetch_ms, 1_000, "미래 시각은 현재로 다시 잡는다");
+        // 다시 물어봐도 대기를 처음부터 재지 않는다
+        assert_eq!(g.try_acquire(1_000 + 60_000).unwrap_err(), MIN_FETCH_INTERVAL_MS - 60_000);
+        assert_eq!(g.last_fetch_ms, 1_000);
+        assert!(g.try_acquire(1_000 + MIN_FETCH_INTERVAL_MS).is_ok());
+        assert_eq!(FetchGate { last_fetch_ms: -1 }.remaining_ms(1_000), 0);
+    }
+
+    #[test]
+    fn remain_korean_matches_the_notice() {
+        assert_eq!(format_remain_ko(0), "0초");
+        assert_eq!(format_remain_ko(-5), "0초");
+        assert_eq!(format_remain_ko(1), "1초");
+        assert_eq!(format_remain_ko(1000), "1초");
+        assert_eq!(format_remain_ko(1001), "2초");
+        assert_eq!(format_remain_ko(59_000), "59초");
+        assert_eq!(format_remain_ko(60_000), "1분");
+        assert_eq!(format_remain_ko(61_000), "1분 1초");
+        assert_eq!(format_remain_ko(4 * 60_000 + 12_000), "4분 12초");
+        assert_eq!(format_remain_ko(MIN_FETCH_INTERVAL_MS), "5분");
+        assert_eq!(
+            cooldown_notice(4 * 60_000 + 12_000),
+            "아직 새로고침할 수 없습니다. 4분 12초 남았습니다."
+        );
     }
 }
