@@ -1,0 +1,110 @@
+name: iOS debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ios-debug:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+
+      - name: install frontend dependencies
+        run: npm ci
+
+      - name: generate Xcode project
+        run: |
+          brew install xcodegen
+          mkdir -p src-tauri/gen/apple/Externals
+          rm -rf src-tauri/gen/apple/assets
+          mkdir -p src-tauri/gen/apple/assets
+          cp -R src/. src-tauri/gen/apple/assets/
+          (cd src-tauri/gen/apple && xcodegen generate)
+          plutil -extract UIApplicationSceneManifest xml1 -o - src-tauri/gen/apple/now-hacked-desk_iOS/Info.plist
+
+      - name: build simulator app
+        run: npx tauri ios build --ci --target aarch64-sim --no-sign
+
+      - name: boot, launch, and screenshot
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          app=src-tauri/gen/apple/build/arm64-sim/now-hacked-desk.app
+          test -d "$app"
+          udid=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          booted = []
+          fresh = []
+          for runtime, devs in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if not d.get("isAvailable") or "iPhone" not in d.get("name", ""):
+                      continue
+                  if d.get("state") == "Booted":
+                      booted.append(d["udid"])
+                  else:
+                      fresh.append(d["udid"])
+          print((booted or fresh)[0])
+          PY
+          )
+          echo "simulator $udid"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl spawn "$udid" log stream --style compact --predicate 'process == "now-hacked-desk" OR subsystem CONTAINS "WebKit"' > "$GITHUB_WORKSPACE/sim-webkit.log" &
+          log_pid=$!
+          xcrun simctl launch --terminate-running-process \
+            --stdout="$GITHUB_WORKSPACE/sim-stdout.txt" \
+            --stderr="$GITHUB_WORKSPACE/sim-stderr.txt" \
+            "$udid" kr.kaiht.now-hacked-desk
+          sleep 30
+          kill "$log_pid" || true
+          xcrun simctl io "$udid" screenshot "$GITHUB_WORKSPACE/ios-simulator.png"
+          echo '--- stderr ---'
+          tail -150 "$GITHUB_WORKSPACE/sim-stderr.txt" || true
+          echo '--- stdout ---'
+          tail -80 "$GITHUB_WORKSPACE/sim-stdout.txt" || true
+          echo '--- webkit log ---'
+          tail -200 "$GITHUB_WORKSPACE/sim-webkit.log" || true
+          python3 -m pip install --break-system-packages pillow
+          python3 - <<'PY'
+          from PIL import Image
+          im = Image.open("ios-simulator.png").convert("RGB")
+          w, h = im.size
+          body = im.crop((0, int(h * 0.08), w, h)).resize((160, 300))
+          pix = list(body.getdata())
+          lums = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in pix]
+          n = len(lums)
+          mean = sum(lums) / n
+          std = (sum((x - mean) ** 2 for x in lums) / n) ** 0.5
+          light = sum(1 for x in lums if x > 80) / n
+          print(f"body mean={mean:.1f} std={std:.1f} light={light:.3f} size={im.size}")
+          open("sim-verdict.txt", "w").write(f"mean={mean:.1f} std={std:.1f} light={light:.3f}\n")
+          if mean < 8 or (std < 8 and light < 0.01):
+              raise SystemExit("simulator body looks blank")
+          PY
+
+      - name: upload simulator artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-debug
+          if-no-files-found: warn
+          path: |
+            ios-simulator.png
+            sim-stdout.txt
+            sim-stderr.txt
+            sim-webkit.log
+            sim-verdict.txt
