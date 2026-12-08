@@ -144,7 +144,15 @@ jobs:
           printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$ks" "$pass" "$alias" > src-tauri/gen/android/keystore.properties
 
       - name: build universal APK
-        run: npx tauri android build --apk --ci
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
+          sh scripts/sync-mobile-icons.sh
+          npx tauri android build --apk --ci
+          apk=$(find src-tauri/gen/android -path '*release*.apk' ! -name '*unsigned*' | head -1)
+          if [ -z "$apk" ]; then apk=$(find src-tauri/gen/android -name '*.apk' | head -1); fi
+          test -n "$apk"
+          python3 scripts/check-apk-icons.py "$apk"
 
       - name: upload APK
         env:
@@ -188,6 +196,7 @@ jobs:
         run: |
           brew install xcodegen
           mkdir -p src-tauri/gen/apple/Externals
+          sh scripts/sync-mobile-icons.sh
           (cd src-tauri/gen/apple && xcodegen generate)
 
       - name: build unsigned iOS app
@@ -203,13 +212,20 @@ jobs:
           cp -R src/. src-tauri/gen/apple/assets/
           find src-tauri/gen/apple/assets -name '.gitkeep' -delete
           test -f src-tauri/gen/apple/assets/index.html
+          sh scripts/sync-mobile-icons.sh
           npx tauri ios build --ci --export-method debugging || echo "tauri ios build exited $?, packaging the built .app"
-          app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphoneos*' -name '*.app' -type d 2>/dev/null | head -1)
-          if [ -z "$app" ]; then
-            app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | head -1)
+          built_ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          echo "built ipa: $built_ipa"
+          if [ -n "$built_ipa" ]; then
+            rm -rf unpacked
+            mkdir -p unpacked
+            ditto -x -k "$built_ipa" unpacked
+            app=$(find unpacked -name '*.app' -type d | head -1)
+          else
+            app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphoneos*' -name '*.app' -type d 2>/dev/null | head -1)
           fi
           if [ -z "$app" ]; then
-            echo "iOS .app was not produced (tauri ios build exit $status)"
+            echo "iOS .app was not produced"
             exit 1
           fi
           rm -rf Payload ipa-check
@@ -248,6 +264,16 @@ jobs:
           strings -a "$checked/now-hacked-desk" | grep -q '/index.html'
           strings -a "$checked/now-hacked-desk" | grep -q '/app.js'
           strings -a "$checked/now-hacked-desk" | grep -q '/style.css'
+          test -f "$checked/Assets.car"
+          if xcrun --find assetutil >/dev/null 2>&1; then
+            xcrun assetutil --info "$checked/Assets.car" > "$RUNNER_TEMP/assets.txt"
+            grep -q AppIcon "$RUNNER_TEMP/assets.txt"
+          fi
+          strings -a "$checked/Assets.car" > "$RUNNER_TEMP/assets-strings.txt" || true
+          grep -q AppIcon "$RUNNER_TEMP/assets-strings.txt"
+          plutil -extract CFBundleIcons xml1 -o "$RUNNER_TEMP/icons.plist" "$checked/Info.plist"
+          grep -q AppIcon "$RUNNER_TEMP/icons.plist"
+          test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$checked/Info.plist")" = "AppIcon"
           echo '--- assets ---'
           find "$checked/assets" -maxdepth 1 -print
 

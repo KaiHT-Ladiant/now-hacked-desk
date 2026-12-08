@@ -55,8 +55,14 @@ targets:
         CFBundleDisplayName: "지금 털린 곳"
         CFBundleName: "지금 털린 곳"
         CFBundleExecutable: now-hacked-desk
-        CFBundleShortVersionString: 1.1.2
-        CFBundleVersion: "1.1.2"
+        CFBundleShortVersionString: 1.1.3
+        CFBundleVersion: "1.1.3"
+        CFBundleIcons:
+          CFBundlePrimaryIcon:
+            CFBundleIconName: AppIcon
+        CFBundleIcons~ipad:
+          CFBundlePrimaryIcon:
+            CFBundleIconName: AppIcon
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:
@@ -81,6 +87,7 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       groups: [app]
     dependencies:
       - framework: libapp.a

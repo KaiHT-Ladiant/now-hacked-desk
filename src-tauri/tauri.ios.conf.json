@@ -6,11 +6,12 @@
     },
     "windows": [
       {
+        "create": false,
         "label": "main",
         "title": "지금 털린 곳",
         "width": 390,
         "height": 844,
-        "fullscreen": true,
+        "fullscreen": false,
         "resizable": true,
         "decorations": true,
         "transparent": false,

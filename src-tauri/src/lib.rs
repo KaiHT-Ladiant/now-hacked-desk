@@ -485,23 +485,67 @@ fn quit_app(app: AppHandle) {
 }
 
 #[cfg(target_os = "ios")]
+fn ios_debug_line(line: &str) {
+    eprintln!("{line}");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(std::env::temp_dir().join("now-hacked-ios-debug.log"))
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+#[cfg(target_os = "ios")]
 fn reveal_ios_windows() {
     use objc2::MainThreadMarker;
-    use objc2_ui_kit::{UIApplication, UIWindowScene};
+    use objc2_ui_kit::{UIApplication, UIColor, UIScreen, UIWindowScene};
     let Some(mtm) = MainThreadMarker::new() else {
-        eprintln!("mobile-window reveal skipped: not the main thread");
+        ios_debug_line("mobile-window reveal skipped: not the main thread");
         return;
     };
     let application = UIApplication::sharedApplication(mtm);
+    let bounds = UIScreen::mainScreen(mtm).bounds();
+    ios_debug_line(&format!(
+        "mobile-window applicationState={:?} screen={}x{}",
+        application.applicationState(),
+        bounds.size.width,
+        bounds.size.height
+    ));
     let scenes = application.connectedScenes();
-    eprintln!("mobile-window scenes={}", scenes.count());
+    ios_debug_line(&format!("mobile-window scenes={}", scenes.count()));
     for scene in scenes.iter() {
         let Some(window_scene) = scene.downcast_ref::<UIWindowScene>() else {
             continue;
         };
+        ios_debug_line(&format!(
+            "mobile-window activation={:?}",
+            window_scene.activationState()
+        ));
         let windows = window_scene.windows();
-        eprintln!("mobile-window scene-windows={}", windows.count());
+        ios_debug_line(&format!("mobile-window scene-windows={}", windows.count()));
         for window in windows.iter() {
+            let color = UIColor::colorWithRed_green_blue_alpha(12.0 / 255.0, 14.0 / 255.0, 19.0 / 255.0, 1.0);
+            window.setBackgroundColor(Some(&color));
+            window.setFrame(bounds);
+            if let Some(vc) = window.rootViewController() {
+                let Some(view) = vc.view() else { continue };
+                view.setBackgroundColor(Some(&color));
+                view.setFrame(bounds);
+                view.setHidden(false);
+                for sub in view.subviews().iter() {
+                    let f = sub.frame();
+                    ios_debug_line(&format!(
+                        "mobile-window subview {}x{} hidden={}",
+                        f.size.width,
+                        f.size.height,
+                        sub.isHidden()
+                    ));
+                    sub.setFrame(bounds);
+                    sub.setHidden(false);
+                }
+            }
             window.setHidden(false);
             window.makeKeyAndVisible();
         }
@@ -509,22 +553,47 @@ fn reveal_ios_windows() {
 }
 
 #[cfg(target_os = "ios")]
-fn schedule_ios_reveal() {
-    use block2::RcBlock;
-    unsafe extern "C" {
-        fn dispatch_async(queue: *mut std::ffi::c_void, block: *mut std::ffi::c_void);
-        fn dispatch_get_main_queue() -> *mut std::ffi::c_void;
+fn open_ios_window(app: &tauri::AppHandle) {
+    ios_debug_line("open_ios_window");
+    if app.get_webview_window("main").is_none() {
+        if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() {
+            match tauri::WebviewWindowBuilder::from_config(app, &cfg) {
+                Ok(builder) => match builder.build() {
+                    Ok(_) => ios_debug_line("window built"),
+                    Err(e) => ios_debug_line(&format!("window build error: {e}")),
+                },
+                Err(e) => ios_debug_line(&format!("window config error: {e}")),
+            }
+        }
     }
-    let block = RcBlock::new(|| {
-        reveal_ios_windows();
-        let again = RcBlock::new(reveal_ios_windows);
+    reveal_ios_windows();
+}
+
+#[cfg(target_os = "ios")]
+fn schedule_ios_reveal(app: tauri::AppHandle) {
+    use block2::RcBlock;
+    if let Ok(dir) = app.path().app_data_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("now-hacked-ios-debug.log"), "scheduled\n");
+    }
+    // dispatch_get_main_queue() 는 SDK 매크로라 심볼이 없다. 실제 큐는 _dispatch_main_q 이다.
+    unsafe extern "C" {
+        static _dispatch_main_q: u8;
+        fn dispatch_async(queue: *const u8, block: &block2::Block<dyn Fn()>);
+    }
+    let queue = std::ptr::addr_of!(_dispatch_main_q) as usize;
+    let block = RcBlock::new(move || {
+        let queue = queue as *const u8;
+        open_ios_window(&app);
+        let app2 = app.clone();
+        let again = RcBlock::new(move || open_ios_window(&app2));
         unsafe {
-            dispatch_async(dispatch_get_main_queue(), &*again as *const _ as *mut _);
+            dispatch_async(queue, &again);
         }
         std::mem::forget(again);
     });
     unsafe {
-        dispatch_async(dispatch_get_main_queue(), &*block as *const _ as *mut _);
+        dispatch_async(queue as *const u8, &block);
     }
     std::mem::forget(block);
 }
@@ -581,7 +650,7 @@ pub fn run() {
                 }
                 // 장면이 연결된 뒤에야 makeKeyAndVisible 이 먹는다. setup 은 그 전이라 다음 런루프에서 다시 연다.
                 #[cfg(target_os = "ios")]
-                schedule_ios_reveal();
+                schedule_ios_reveal(app.handle().clone());
             }
 
             // 트레이 (데스크톱만. macOS 메뉴 막대도 같은 경로)

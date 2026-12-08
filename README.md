@@ -24,19 +24,19 @@ Windows, Linux, macOS(universal DMG), Android APK, iOS IPA를 [Releases](https:/
 
 ## 설치
 
-Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 `now-hacked-desk_1.1.2_x64-setup.exe`를 받아 실행하면 됩니다. 현재 사용자 폴더에 설치되고, 시작 메뉴 바로가기가 생깁니다. 바탕화면 바로가기는 설치가 끝날 때 선택할 수 있습니다.
+Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 `now-hacked-desk_1.1.3_x64-setup.exe`를 받아 실행하면 됩니다. 현재 사용자 폴더에 설치되고, 시작 메뉴 바로가기가 생깁니다. 바탕화면 바로가기는 설치가 끝날 때 선택할 수 있습니다.
 
 설치 파일에 코드 서명이 없어서 SmartScreen 경고가 뜰 수 있습니다. "추가 정보"를 누른 다음 "실행"을 고르면 됩니다.
 
 이 프로그램은 WebView2를 씁니다. Windows 10/11에는 대부분 이미 들어 있고, 없으면 설치 과정에서 받습니다.
 
-Linux는 같은 릴리스의 `now-hacked-desk_1.1.2_amd64.deb`를 쓰면 됩니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
+Linux는 같은 릴리스의 `now-hacked-desk_1.1.3_amd64.deb`를 쓰면 됩니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
 
-macOS는 같은 릴리스의 `now-hacked-desk_1.1.2_universal.dmg`를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
+macOS는 같은 릴리스의 `now-hacked-desk_1.1.3_universal.dmg`를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
 
-Android는 같은 릴리스의 `now-hacked-desk_1.1.2_universal.apk`를 설치합니다. 브라우저에서 받은 앱을 허용해야 합니다. 설정에서 이 출처를 허용한 뒤 APK를 여세요. 서명 키가 바뀌면 업데이트 대신 기존 앱을 지우고 다시 설치해야 합니다.
+Android는 같은 릴리스의 `now-hacked-desk_1.1.3_universal.apk`를 설치합니다. 브라우저에서 받은 앱을 허용해야 합니다. 설정에서 이 출처를 허용한 뒤 APK를 여세요. 서명 키가 바뀌면 업데이트 대신 기존 앱을 지우고 다시 설치해야 합니다.
 
-iOS는 같은 릴리스의 `now-hacked-desk_1.1.2_unsigned.ipa`입니다. 압축 안 앱 폴더와 실행 파일은 `now-hacked-desk`이고, 홈 화면 이름은 지금 털린 곳입니다. 서명이 없어서 그대로는 설치되지 않습니다. AltStore나 Sideloadly 같은 도구로 개인 Apple ID를 써서 다시 서명한 뒤 설치하세요. 무료 계정으로 서명한 앱은 7일 뒤에 만료됩니다.
+iOS는 같은 릴리스의 `now-hacked-desk_1.1.3_unsigned.ipa`입니다. 압축 안 앱 폴더와 실행 파일은 `now-hacked-desk`이고, 홈 화면 이름은 지금 털린 곳입니다. 서명이 없어서 그대로는 설치되지 않습니다. AltStore나 Sideloadly 같은 도구로 개인 Apple ID를 써서 다시 서명한 뒤 설치하세요. 무료 계정으로 서명한 앱은 7일 뒤에 만료됩니다.
 
 ## 소스에서 빌드
 

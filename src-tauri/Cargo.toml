@@ -1,6 +1,6 @@
 [package]
 name = "now-hacked-desk"
-version = "1.1.2"
+version = "1.1.3"
 description = "지금 털린 곳 — 데스크톱 뉴스 클라이언트"
 authors = ["Kai_HT"]
 edition = "2021"
@@ -31,7 +31,7 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIScene", "UIView", "UIWindow", "UIWindowScene"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIColor", "UIScene", "UIScreen", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
