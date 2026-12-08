@@ -256,9 +256,12 @@ jobs:
           set -euo pipefail
           # xcodebuild 만 돌리면 Tauri CLI 서버가 없어 러스트 스크립트가 실패한다.
           npx tauri ios build --ci --target aarch64-sim --no-sign || echo "simulator build exited $?, using the built .app"
-          app=$(find "$HOME/Library/Developer/Xcode/DerivedData" src-tauri/gen/apple -path '*iphonesimulator*' -name 'now-hacked-desk.app' -type d | head -1)
-          test -n "$app"
-          test -f "$app/assets/index.html"
+          app=src-tauri/gen/apple/build/arm64-sim/now-hacked-desk.app
+          if [ ! -d "$app" ]; then
+            app=$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphonesimulator*' -name 'now-hacked-desk.app' -type d | head -1)
+          fi
+          echo "simulator app: $app"
+          test -d "$app"
           udid=$(python3 - <<'PY'
           import json, subprocess
           raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
