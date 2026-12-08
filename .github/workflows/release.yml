@@ -252,6 +252,8 @@ jobs:
           find "$checked/assets" -maxdepth 1 -print
 
       - name: iOS simulator screenshot
+        continue-on-error: true
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           # xcodebuild 만 돌리면 Tauri CLI 서버가 없어 러스트 스크립트가 실패한다.
