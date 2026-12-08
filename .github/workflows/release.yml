@@ -280,12 +280,13 @@ jobs:
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
-          launch=$(xcrun simctl launch "$udid" kr.kaiht.now-hacked-desk)
-          echo "$launch"
-          pid=${launch##* }
-          sleep 8
+          xcrun simctl launch --console "$udid" kr.kaiht.now-hacked-desk > "$GITHUB_WORKSPACE/sim-console.txt" 2>&1 &
+          console_pid=$!
+          sleep 10
           xcrun simctl io "$udid" screenshot "$GITHUB_WORKSPACE/ios-simulator.png"
-          xcrun simctl spawn "$udid" kill -0 "$pid"
+          kill "$console_pid" || true
+          echo '--- sim console ---'
+          tail -120 "$GITHUB_WORKSPACE/sim-console.txt" || true
           python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
           python3 - <<'PY'
           from PIL import Image

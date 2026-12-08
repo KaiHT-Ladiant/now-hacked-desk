@@ -524,6 +524,12 @@ pub fn run() {
             {
                 // 앱이 떠 있는 동안만 알림을 쓴다. 백그라운드 서비스는 두지 않는다.
                 let _ = app.notification().request_permission();
+                for win in &app.config().app.windows {
+                    eprintln!(
+                        "mobile-window label={} transparent={} visible={} fullscreen={}",
+                        win.label, win.transparent, win.visible, win.fullscreen
+                    );
+                }
                 // 데스크톱은 창을 숨긴 채 만들고 나중에 show() 한다. iOS는 그 호출이 없으면 웹뷰가 빈 채로 남는다.
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.show();
