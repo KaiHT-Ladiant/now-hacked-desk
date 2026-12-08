@@ -2,6 +2,9 @@
   'use strict';
   const U = window.Util;
   const T = window.__TAURI__;
+  if (!T || !T.core || !T.event) {
+    throw new Error('Tauri API가 없습니다. 화면 파일을 앱에서 불러오지 못했습니다.');
+  }
   const invoke = T.core.invoke;
   const listen = T.event.listen;
   const $ = (id) => document.getElementById(id);
@@ -285,26 +288,36 @@
   }
 
   /* ---------- 이벤트 ---------- */
-  $('btn-refresh').addEventListener('click', () => doRefresh(false));
-  $('btn-min').addEventListener('click', () => invoke('win_minimize'));
-  $('btn-close').addEventListener('click', () => invoke('win_hide'));
-  $('btn-pin').addEventListener('click', () => invoke('set_pin', { on: !state.settings.always_on_top }));
-  $('btn-settings').addEventListener('click', () => setSheet(!$('sheet').classList.contains('open')));
-  $('scrim').addEventListener('click', () => setSheet(false));
-  $('opt-pin').addEventListener('change', (e) => invoke('set_pin', { on: e.target.checked }));
-  $('opt-autostart').addEventListener('change', (e) =>
-    invoke('set_autostart', { on: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }));
-  $('opt-lite').addEventListener('change', (e) => invoke('set_lite', { on: e.target.checked, user: true }));
-  $('opt-opacity').addEventListener('input', (e) => {
-    if (state.settings && state.settings.lite) return;
-    const v = Number(e.target.value);
-    $('opacity-val').textContent = v + '%';
-    paintOpacity(v);
-  });
-  $('opt-opacity').addEventListener('change', (e) => {
-    if (state.settings && state.settings.lite) return;
-    invoke('set_opacity', { value: Number(e.target.value) });
-  });
+  let mobile = document.documentElement.classList.contains('mobile-root')
+    || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  document.body.classList.toggle('mobile', mobile);
+
+  function bind(id, ev, fn) {
+    const n = $(id);
+    if (n) n.addEventListener(ev, fn);
+  }
+  bind('btn-refresh', 'click', () => doRefresh(false));
+  bind('btn-settings', 'click', () => setSheet(!$('sheet').classList.contains('open')));
+  bind('scrim', 'click', () => setSheet(false));
+  bind('opt-lite', 'change', (e) => invoke('set_lite', { on: e.target.checked, user: true }));
+  if (!mobile) {
+    bind('btn-min', 'click', () => invoke('win_minimize'));
+    bind('btn-close', 'click', () => invoke('win_hide'));
+    bind('btn-pin', 'click', () => invoke('set_pin', { on: !(state.settings && state.settings.always_on_top) }));
+    bind('opt-pin', 'change', (e) => invoke('set_pin', { on: e.target.checked }));
+    bind('opt-autostart', 'change', (e) =>
+      invoke('set_autostart', { on: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }));
+    bind('opt-opacity', 'input', (e) => {
+      if (state.settings && state.settings.lite) return;
+      const v = Number(e.target.value);
+      $('opacity-val').textContent = v + '%';
+      paintOpacity(v);
+    });
+    bind('opt-opacity', 'change', (e) => {
+      if (state.settings && state.settings.lite) return;
+      invoke('set_opacity', { value: Number(e.target.value) });
+    });
+  }
   $('btn-site').addEventListener('click', () => invoke('open_link', { url: 'https://now-hacked.com/' }));
   $('btn-quit').addEventListener('click', () => invoke('quit_app'));
   $('newbanner').addEventListener('click', () => { $('list').scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' }); });
@@ -322,8 +335,6 @@
   });
 
   setInterval(() => { if (!document.hidden) updateTimes(); }, 60000);
-  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  document.body.classList.toggle('mobile', mobile);
 
   function enablePullRefresh() {
     const list = $('list');
@@ -353,6 +364,13 @@
 
   /* ---------- 시작 ---------- */
   (async function init() {
+    try {
+      if (await invoke('is_mobile')) {
+        mobile = true;
+        document.documentElement.classList.add('mobile-root');
+        document.body.classList.add('mobile');
+      }
+    } catch (_) {}
     let s = await invoke('get_settings');
     if (!s.lite_user_set && s.lite !== reducedMq.matches) {
       // prefers-reduced-motion 이면 자동으로 라이트 모드

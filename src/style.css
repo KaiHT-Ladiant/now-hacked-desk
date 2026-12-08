@@ -170,12 +170,14 @@ body.lite.loading .progress::after { opacity: 1; }
   *, *::before, *::after { animation: none !important; transition: none !important; backdrop-filter: none !important; }
 }
 
-/* 모바일: 시스템 상태 바 아래 전체 화면. 창 크롬은 숨긴다. */
-body.mobile { background: var(--bg); }
-body.mobile .desktop-only { display: none !important; }
-body.mobile .app {
-  height: 100%;
-  min-height: 100dvh;
+/* 모바일: 웹뷰가 불투명이 아니어도 페이지 자체가 색을 갖는다. 데스크톱 투명도는 그대로 둔다. */
+html.mobile-root, html.mobile-root body, body.mobile { background: var(--bg); color: var(--text); }
+html.mobile-root .desktop-only, body.mobile .desktop-only { display: none !important; }
+html.mobile-root .app, body.mobile .app {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  min-height: 0;
   border: 0;
   padding-top: env(safe-area-inset-top);
   padding-right: env(safe-area-inset-right);
@@ -183,7 +185,7 @@ body.mobile .app {
   padding-left: env(safe-area-inset-left);
   background: var(--bg);
 }
-body.mobile .titlebar { padding-right: 4px; }
-body.mobile .refresh { width: 40px; height: 40px; }
-body.mobile .sheet { max-height: 100%; overflow: auto; }
-body.mobile .list { -webkit-overflow-scrolling: touch; }
+html.mobile-root .titlebar, body.mobile .titlebar { padding-right: 4px; }
+html.mobile-root .refresh, body.mobile .refresh { width: 40px; height: 40px; }
+html.mobile-root .sheet, body.mobile .sheet { max-height: 100%; overflow: auto; }
+html.mobile-root .list, body.mobile .list { -webkit-overflow-scrolling: touch; }

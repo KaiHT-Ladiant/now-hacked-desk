@@ -395,6 +395,11 @@ fn apply_pin(app: &AppHandle, on: bool) {
 }
 
 #[tauri::command]
+fn is_mobile() -> bool {
+    cfg!(mobile)
+}
+
+#[tauri::command]
 fn get_settings(app: AppHandle) -> SettingsView {
     settings_view(&app)
 }
@@ -489,7 +494,7 @@ pub fn run() {
     b.plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app
+            is_mobile, get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app
         ])
         .setup(|app| {
             #[cfg(desktop)]
@@ -519,6 +524,10 @@ pub fn run() {
             {
                 // 앱이 떠 있는 동안만 알림을 쓴다. 백그라운드 서비스는 두지 않는다.
                 let _ = app.notification().request_permission();
+                // 데스크톱은 창을 숨긴 채 만들고 나중에 show() 한다. iOS는 그 호출이 없으면 웹뷰가 빈 채로 남는다.
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                }
             }
 
             // 트레이 (데스크톱만. macOS 메뉴 막대도 같은 경로)

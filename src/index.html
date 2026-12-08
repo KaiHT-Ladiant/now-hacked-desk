@@ -4,6 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>지금 털린 곳</title>
+<script>
+(function () {
+  function mobile() {
+    var ua = navigator.userAgent || '';
+    if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  }
+  if (mobile()) {
+    document.documentElement.classList.add('mobile-root');
+    document.documentElement.style.backgroundColor = '#0c0e13';
+    document.documentElement.style.color = '#e8eaf0';
+  }
+  function show(text) {
+    var el = document.getElementById('boot-error');
+    if (!el) {
+      el = document.createElement('pre');
+      el.id = 'boot-error';
+      el.setAttribute('role', 'alert');
+      el.style.position = 'fixed';
+      el.style.left = '0';
+      el.style.top = '0';
+      el.style.right = '0';
+      el.style.bottom = '0';
+      el.style.zIndex = '99999';
+      el.style.margin = '0';
+      el.style.padding = '24px 16px';
+      el.style.background = '#0c0e13';
+      el.style.color = '#ffb3b3';
+      el.style.font = '14px/1.45 sans-serif';
+      el.style.whiteSpace = 'pre-wrap';
+      el.style.overflow = 'auto';
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent += text + '\n';
+  }
+  window.onerror = function (msg, src, line) {
+    show(String(msg) + '\n' + (src || '') + ':' + line);
+  };
+  window.addEventListener('unhandledrejection', function (e) {
+    var reason = e.reason;
+    show(String(reason && reason.stack ? reason.stack : reason));
+  });
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
