@@ -196,10 +196,7 @@ jobs:
           CODE_SIGNING_REQUIRED: "NO"
           CODE_SIGN_IDENTITY: ""
         run: |
-          set +e
-          npx tauri ios build --ci --export-method debugging
-          status=$?
-          set -e
+          npx tauri ios build --ci --export-method debugging || echo "tauri ios build exited $?, packaging the built .app"
           app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -path '*iphoneos*' -name '*.app' -type d 2>/dev/null | head -1)
           if [ -z "$app" ]; then
             app=$(find src-tauri/gen/apple src-tauri/target "$HOME/Library/Developer/Xcode/DerivedData" -name '*.app' -type d 2>/dev/null | head -1)
