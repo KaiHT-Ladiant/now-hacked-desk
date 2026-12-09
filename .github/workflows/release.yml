@@ -132,16 +132,24 @@ jobs:
           ks="$RUNNER_TEMP/release.jks"
           if [ -n "${ANDROID_KEYSTORE:-}" ]; then
             printf '%s' "$ANDROID_KEYSTORE" | base64 -d > "$ks"
+            test -s "$ks"
             alias="${ANDROID_KEY_ALIAS:-upload}"
             pass="$ANDROID_KEY_PASSWORD"
+            test -n "$pass"
+            echo "KEYSTORE_SOURCE=secrets" >> "$GITHUB_ENV"
+            echo "using keystore from repository secrets"
           else
             alias=ci
             pass=android
             keytool -genkeypair -v -keystore "$ks" -alias "$alias" -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$pass" -keypass "$pass" \
               -dname "CN=now-hacked-desk CI, OU=CI, O=now-hacked-desk, L=Seoul, ST=Seoul, C=KR"
+            echo "KEYSTORE_SOURCE=generated" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE secret is empty; generated a keystore for this build"
           fi
-          printf 'storeFile=%s\npassword=%s\nkeyAlias=%s\n' "$ks" "$pass" "$alias" > src-tauri/gen/android/keystore.properties
+          echo "KEYSTORE_FILE=$ks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$pass" >> "$GITHUB_ENV"
 
       - name: build universal APK
         run: |
@@ -149,27 +157,36 @@ jobs:
           python3 -m pip install --user pillow || python3 -m pip install --break-system-packages pillow
           sh scripts/sync-mobile-icons.sh
           npx tauri android build --apk --ci
-          apk=$(find src-tauri/gen/android -path '*release*.apk' ! -name '*unsigned*' | head -1)
-          if [ -z "$apk" ]; then apk=$(find src-tauri/gen/android -name '*.apk' | head -1); fi
-          test -n "$apk"
-          python3 scripts/check-apk-icons.py "$apk"
+          unsigned=$(find src-tauri/gen/android -name '*unsigned*.apk' | head -1)
+          test -n "$unsigned"
+          echo "unsigned apk: $unsigned"
+          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            ver=${GITHUB_REF_NAME#v}
+            test "$ver" = "$conf_ver"
+          else
+            ver=$conf_ver
+          fi
+          out="now-hacked-desk_${ver}_universal.apk"
+          sh scripts/sign-android-apk.sh "$unsigned" "$out"
+          python3 scripts/check-apk-icons.py "$out"
+          echo "SIGNED_APK=$out" >> "$GITHUB_ENV"
 
       - name: upload APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          test -n "${SIGNED_APK:-}"
+          test -f "$SIGNED_APK"
+          case "$SIGNED_APK" in
+            *unsigned*) echo "refusing to upload an unsigned apk" >&2; exit 1 ;;
+          esac
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; else
             tag="v$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
           fi
-          apk=$(find src-tauri/gen/android -path '*release*.apk' ! -name '*unsigned*' | head -1)
-          if [ -z "$apk" ]; then apk=$(find src-tauri/gen/android -name '*.apk' | head -1); fi
-          test -n "$apk"
-          ver=${tag#v}
-          out="now-hacked-desk_${ver}_universal.apk"
-          cp "$apk" "$out"
           for i in 1 2 3 4 5 6 7 8 9 10; do
-            gh release upload "$tag" "$out" --clobber && exit 0
+            gh release upload "$tag" "$SIGNED_APK" --clobber && exit 0
             sleep 15
           done
           exit 1

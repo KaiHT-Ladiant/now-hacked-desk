@@ -55,8 +55,8 @@ targets:
         CFBundleDisplayName: "지금 털린 곳"
         CFBundleName: "지금 털린 곳"
         CFBundleExecutable: now-hacked-desk
-        CFBundleShortVersionString: 1.1.3
-        CFBundleVersion: "1.1.3"
+        CFBundleShortVersionString: 1.1.4
+        CFBundleVersion: "1.1.4"
         CFBundleIcons:
           CFBundlePrimaryIcon:
             CFBundleIconName: AppIcon
