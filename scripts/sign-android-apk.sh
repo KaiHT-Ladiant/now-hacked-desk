@@ -14,11 +14,14 @@ trap 'rm -f "$aligned"' EXIT
 
 echo "keystore source: ${KEYSTORE_SOURCE:-unknown}"
 "$bt/zipalign" -f -p 4 "$unsigned" "$aligned"
+# minSdk 24 이상이면 apksigner가 v1을 빼므로, 서명 범위만 23으로 내려 v1+v2+v3를 같이 만든다.
+# 매니페스트의 minSdk는 그대로다.
 "$bt/apksigner" sign \
   --ks "$ks" \
   --ks-key-alias "$alias" \
   --ks-pass "pass:$pass" \
   --key-pass "pass:$pass" \
+  --min-sdk-version 23 \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
@@ -27,6 +30,14 @@ echo "keystore source: ${KEYSTORE_SOURCE:-unknown}"
 
 echo "----- apksigner verify -----"
 "$bt/apksigner" verify --verbose --print-certs "$out"
+echo "----- apksigner verify (api 23, v1+v2+v3) -----"
+verify_low=$(mktemp)
+"$bt/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$out" > "$verify_low"
+cat "$verify_low"
+grep -q "Verified using v1 scheme (JAR signing): true" "$verify_low"
+grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$verify_low"
+grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" "$verify_low"
+rm -f "$verify_low"
 
 badging=$(mktemp)
 "$bt/aapt2" dump badging "$out" > "$badging"
@@ -50,7 +61,7 @@ if name != "kr.kaiht.now_hacked_desk":
     sys.exit(f"unexpected package {name}")
 if code < 1:
     sys.exit(f"invalid versionCode {code}")
-sdk = re.search(r"sdkVersion:'(\d+)'", text)
+sdk = re.search(r"(?:minSdkVersion|sdkVersion):'(\d+)'", text)
 target = re.search(r"targetSdkVersion:'(\d+)'", text)
 if not sdk or not target:
     sys.exit("badging missing minSdk or targetSdk")
