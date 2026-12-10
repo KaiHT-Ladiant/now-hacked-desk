@@ -13,9 +13,9 @@
       {
         "label": "main",
         "title": "지금 털린 곳",
-        "width": 400,
+        "width": 520,
         "height": 680,
-        "resizable": false,
+        "resizable": true,
         "maximizable": false,
         "minimizable": true,
         "fullscreen": false,
@@ -23,7 +23,9 @@
         "center": true,
         "visible": false,
         "transparent": true,
-        "shadow": true
+        "shadow": true,
+        "minWidth": 400,
+        "minHeight": 480
       }
     ],
     "security": {
@@ -37,18 +39,29 @@
     "category": "Utility",
     "shortDescription": "지금 털린 곳 — 국내 해킹·유출 사건 알리미",
     "longDescription": "now-hacked.com RSS 피드를 받아 새 사건을 알려주는 데스크톱 클라이언트",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Korean", "English"],
+        "languages": [
+          "Korean",
+          "English"
+        ],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",
         "compression": "lzma"
       }
     },
     "linux": {
-      "deb": { "depends": [] }
+      "deb": {
+        "depends": []
+      }
     }
   }
 }
