@@ -260,6 +260,7 @@
     $('opt-pin').checked = s.always_on_top;
     $('opt-autostart').checked = s.autostart;
     $('opt-lite').checked = s.lite;
+    if ($('opt-widget')) $('opt-widget').checked = !!s.widget;
     $('btn-pin').classList.toggle('on', s.always_on_top);
     $('btn-pin').setAttribute('aria-pressed', String(s.always_on_top));
     $('ver').textContent = 'v' + s.version;
@@ -305,6 +306,8 @@
     bind('btn-close', 'click', () => invoke('win_hide'));
     bind('btn-pin', 'click', () => invoke('set_pin', { on: !(state.settings && state.settings.always_on_top) }));
     bind('opt-pin', 'change', (e) => invoke('set_pin', { on: e.target.checked }));
+    bind('opt-widget', 'change', (e) =>
+      invoke('set_widget', { on: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }));
     bind('opt-autostart', 'change', (e) =>
       invoke('set_autostart', { on: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }));
     bind('opt-opacity', 'input', (e) => {

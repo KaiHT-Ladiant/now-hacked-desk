@@ -55,8 +55,8 @@ targets:
         CFBundleDisplayName: "지금 털린 곳"
         CFBundleName: "지금 털린 곳"
         CFBundleExecutable: now-hacked-desk
-        CFBundleShortVersionString: 1.1.4
-        CFBundleVersion: "1.1.4"
+        CFBundleShortVersionString: 1.2.0
+        CFBundleVersion: "1.2.0"
         CFBundleIcons:
           CFBundlePrimaryIcon:
             CFBundleIconName: AppIcon
@@ -90,6 +90,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       groups: [app]
     dependencies:
+      - target: NowHackedWidget_iOS
+        embed: true
+        codeSign: false
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -107,3 +110,30 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  # 홈 화면·잠금 화면 위젯 (WidgetKit). 앱 그룹·추가 권한 없이 피드 주소로 나가는 요청만 한다.
+  NowHackedWidget_iOS:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ../../../widget-apple/Shared
+    info:
+      path: NowHackedWidget_iOS/Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: NowHackedWidget
+        PRODUCT_BUNDLE_IDENTIFIER: kr.kaiht.now-hacked-desk.widget
+        INFOPLIST_FILE: NowHackedWidget_iOS/Info.plist
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: [arm64]
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - sdk: SwiftUI.framework
+      - sdk: WidgetKit.framework
