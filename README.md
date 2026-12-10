@@ -10,13 +10,14 @@ Windows, Linux, macOS(universal DMG), Android APK, iOS IPA를 [Releases](https:/
 
 이 프로그램은 now-hacked.com과 별개로 만든 비공식 프로그램입니다. 사이트 운영과는 무관하며, 운영자가 만들거나 승인·제휴한 앱이 아닙니다.
 
-읽는 것은 공개된 RSS 피드(`https://now-hacked.com/feed.xml`)뿐입니다. 창의 새로고침 버튼, 트레이와 macOS 메뉴 막대의 ‘지금 새로고침’, 시작할 때의 조회, 백그라운드 폴링 모두 마지막 요청 이후 5분이 지나기 전에는 피드를 다시 받아 오지 않습니다. 자동 갱신 주기는 5분이고, 라이트 모드에서는 15분입니다.
+읽는 것은 공개된 RSS 피드뿐입니다. 기본 범위는 전체이고 주소는 `https://now-hacked.com/feed.xml`입니다. 국내를 고르면 같은 사이트의 `https://now-hacked.com/feed.xml?region=domestic`를 받습니다. 두 범위는 5분 간격을 따로 셉니다. 창의 새로고침 버튼, 트레이와 macOS 메뉴 막대의 ‘지금 새로고침’, 시작할 때의 조회, 백그라운드 폴링 모두 그 범위의 마지막 요청 이후 5분이 지나기 전에는 피드를 다시 받아 오지 않습니다. 자동 갱신 주기는 5분이고, 라이트 모드에서는 15분입니다. 피드 CDN은 `Cache-Control: max-age=600`이라 백그라운드 조회는 최대 10분 정도 늦을 수 있습니다. 새로고침 버튼과 트레이의 ‘지금 새로고침’은 그 간격이 지난 뒤에만, 캐시를 우회하는 쿼리를 붙여 다시 받습니다.
 
 ## 기능
 
 - 창 크기는 400×680으로 고정됩니다. 타이틀바는 앱에서 직접 그립니다.
-- 창을 닫거나 최소화하면 종료되지 않고 트레이로 들어갑니다. 작업 표시줄에는 남지 않습니다. 처음 트레이로 내려갈 때 한 번 알려 줍니다. 트레이 아이콘을 누르면 다시 열 수 있고, 메뉴에서 새로고침이나 종료를 고를 수 있습니다.
-- 피드는 5분마다 받아 옵니다. 새로고침 버튼과 트레이의 ‘지금 새로고침’도 마지막 요청 이후 5분이 지나야 동작하고, 그 전이면 남은 시간을 알려 줍니다.
+- 창을 닫거나 최소화하면 종료되지 않고 트레이로 들어갑니다. 작업 표시줄에는 남지 않습니다. 처음 트레이로 내려갈 때 한 번 알려 줍니다. 트레이 아이콘을 누르면 다시 열 수 있고, 메뉴에서 새로고침, 업데이트 확인, 종료를 고를 수 있습니다.
+- 범위는 전체(기본)와 국내입니다. 전체는 `feed.xml`이고, 국내는 `feed.xml?region=domestic`입니다. 분류 칩은 그 목록 안에서 다시 거릅니다. 메인 사이트의 기본 필터는 국내일 수 있지만, 이 앱의 기본은 전체입니다.
+- 피드는 5분마다 받아 옵니다. 새로고침 버튼과 트레이의 ‘지금 새로고침’도 그 범위의 마지막 요청 이후 5분이 지나야 동작하고, 그 전이면 남은 시간과 마지막 갱신 시각을 알려 줍니다. 시작하거나 범위를 바꿀 때 간격 안이면 경고 대신 받아 둔 목록을 보여 줍니다.
 - 이미 본 글은 기기의 `seen.json`에 남겨 둡니다. 새 글이 뜨면(창이 앞에 있지 않을 때) 토스트 알림이 갑니다. 글 식별은 피드의 `guid`를 쓰고, 없으면 `link`를 씁니다.
 - 카드에는 제목, 요약, 분류, 상대 시간이 들어 있습니다. `pubDate`는 GMT라서 화면에는 한국 시간으로 바꿉니다. 분류(해킹·침해, 개인정보 유출, 랜섬웨어 등)마다 색이 다른 칩이 붙고, 위쪽에서 분류별로 걸러 볼 수 있습니다. 카드를 누르면 해당 글을 기본 브라우저로 엽니다.
 - 설정에서 항상 위에 두기, 로그인 시 자동 실행(트레이에 숨긴 채로 시작), 바탕화면 위젯, 창 투명도(60%~100%, 기본 100%), 라이트 모드를 켤 수 있습니다. 투명도는 배경만 바뀌고 글자는 그대로입니다.
@@ -64,7 +65,7 @@ iOS는 같은 릴리스의 `now-hacked-desk_1.2.0_unsigned.ipa`입니다. 압축
 
 ## 소스에서 빌드
 
-Node.js와 Rust가 필요합니다. Linux에서 빌드할 때는 `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`도 설치해 두세요.
+Node.js와 Rust 1.90 이상이 필요합니다. Linux에서 빌드할 때는 `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`도 설치해 두세요.
 
 ```
 npm i
@@ -92,8 +93,9 @@ Windows용 설치 파일은 Windows에서 `npx tauri build --bundles nsis`로 �
 ```
 src/                 UI (HTML/CSS/JS, 번들러 없음)
 src-tauri/           Tauri 2 / Rust
-  src/feed.rs        RSS 파싱, 새 글 판별, 링크 검사
-  src/lib.rs         폴링, 트레이, 알림, 자동 시작
+  src/feed.rs        RSS 파싱, 새 글 판별, 링크 검사, 전체/국내 주소
+  src/lib.rs         폴링, 트레이, 알림, 자동 시작, 범위별 캐시
+  src/update.rs      데스크톱 자동 업데이트 (공개키가 있을 때만)
   src/widget.rs      바탕화면 위젯 창
   gen/android/.../widget/   Android 홈 화면 위젯
   gen/apple/project.yml     iOS 앱과 위젯 확장
@@ -101,7 +103,7 @@ widget-apple/        iOS/macOS 위젯 공통 코드(SwiftUI), macOS 패키징, �
 tests/               피드 fixture와 스모크 테스트
 ```
 
-설정과 본 글 목록은 Windows에서는 `%APPDATA%\kr.kaiht.now-hacked-desk\`, Linux에서는 `~/.local/share/kr.kaiht.now-hacked-desk/`, macOS에서는 `~/Library/Application Support/kr.kaiht.now-hacked-desk/`에 저장됩니다. 마지막 피드 요청 시각과 받아 둔 항목은 같은 폴더의 `fetch.json`에 남아, 프로그램을 다시 켜도 5분 간격이 유지됩니다.
+설정과 본 글 목록은 Windows에서는 `%APPDATA%\kr.kaiht.now-hacked-desk\`, Linux에서는 `~/.local/share/kr.kaiht.now-hacked-desk/`, macOS에서는 `~/Library/Application Support/kr.kaiht.now-hacked-desk/`에 저장됩니다. 마지막 피드 요청 시각과 받아 둔 항목은 같은 폴더의 `fetch.json`에 전체와 국내를 나눠 남깁니다. 프로그램을 다시 켜도 각 범위의 5분 간격이 유지됩니다. 예전 파일에 범위가 없으면 그 내용은 전체로 이어 받습니다.
 
 ## 보안
 
@@ -110,6 +112,26 @@ tests/               피드 fixture와 스모크 테스트
 앱 명령은 창마다 허용 목록으로 묶었습니다. 바탕화면 위젯 창은 받아 둔 목록 읽기, 링크 열기(같은 허용 목록), 앱 열기, 위젯 끄기, 창 끌기만 할 수 있습니다. 알림이나 opener 플러그인 권한은 없습니다.
 
 Android 위젯은 앱이 원래 쓰던 INTERNET 권한만 씁니다. iOS와 macOS 위젯 확장은 앱 그룹이나 공유 컨테이너 없이 나가는 네트워크 연결만 씁니다. macOS 확장은 샌드박스(`app-sandbox`, `network.client`)로 서명합니다. 위젯도 DTD가 붙은 피드는 받지 않고, 태그와 제어 문자를 지운 일반 텍스트만 그립니다.
+
+## 자동 업데이트
+
+데스크톱(Windows NSIS, Linux .deb, macOS)만 해당합니다. 모바일 설치본은 자동 업데이트를 쓰지 않습니다. 라이트 모드와 트레이 동작은 그대로입니다.
+
+앱은 시작할 때와 트레이의 ‘업데이트 확인’, 설정의 확인 버튼에서 아래 주소를 봅니다.
+
+`https://github.com/KaiHT-Ladiant/now-hacked-desk/releases/latest/download/latest.json`
+
+`latest.json`에는 버전, 플랫폼별 설치 파일 주소, 서명(`signature`)이 들어 있습니다. Tauri 업데이터는 서명을 끄지 못합니다. `src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`가 비어 있으면 플러그인을 켜지 않고, 확인을 누르면 공개키가 필요하다는 안내만 나옵니다. 새 버전이 있으면 창 위쪽에 설치 버튼이 뜨고, 설치가 끝나면 앱이 다시 켜집니다. Windows 설치는 `passive`(진행 막대만, 현재 사용자 설치)입니다.
+
+서명 키는 저장소에 넣지 않습니다. 만드는 방법은 아래와 같습니다.
+
+```sh
+npm run tauri signer generate -- -w ~/.tauri/now-hacked-desk.key
+```
+
+나온 공개키 한 줄을 `plugins.updater.pubkey`에 넣습니다. 비공개 키는 GitHub Actions 비밀 `TAURI_SIGNING_PRIVATE_KEY`에, 암호를 썼다면 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`에 넣습니다. 두 값이 있고 공개키도 있으면 릴리스 빌드가 설치 파일 옆에 `.sig`를 만들고, 릴리스에 `latest.json`을 올립니다. 공개키가 없으면 지금처럼 서명 없는 설치 파일만 나옵니다.
+
+macOS는 위젯을 앱에 넣은 뒤 `.app.tar.gz`를 만들어 서명합니다. DMG만으로는 업데이트가 되지 않습니다. `latest.json` 키는 설치 종류마다 다릅니다. Windows NSIS는 `windows-x86_64-nsis`(없으면 `windows-x86_64`), Linux `.deb`는 `linux-x86_64-deb`, macOS 앱은 `darwin-aarch64-app`과 `darwin-x86_64-app`입니다. 유니버설 빌드는 두 macOS 키가 같은 tar.gz를 가리킵니다.
 
 ## 알려진 제한
 

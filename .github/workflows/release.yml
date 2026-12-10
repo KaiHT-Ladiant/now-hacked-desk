@@ -51,7 +51,16 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: npm test
 
+      - name: enable updater signatures
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: python3 scripts/enable-updater-artifacts.py
+
       - name: build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build --bundles ${{ matrix.bundles }}
 
       - name: collect
@@ -66,9 +75,15 @@ jobs:
           if [ "${{ matrix.bundles }}" = nsis ]; then
             src=$(find src-tauri/target/release/bundle/nsis -name '*-setup.exe' | head -1)
             cp "$src" "dist/now-hacked-desk_${ver}_x64-setup.exe"
+            if [ -f "${src}.sig" ]; then
+              cp "${src}.sig" "dist/now-hacked-desk_${ver}_x64-setup.exe.sig"
+            fi
           else
             src=$(find src-tauri/target/release/bundle/deb -name '*.deb' | head -1)
             cp "$src" "dist/now-hacked-desk_${ver}_amd64.deb"
+            if [ -f "${src}.sig" ]; then
+              cp "${src}.sig" "dist/now-hacked-desk_${ver}_amd64.deb.sig"
+            fi
           fi
           ls -l dist
 
@@ -100,6 +115,9 @@ jobs:
         run: npx tauri build --target universal-apple-darwin --bundles app
 
       - name: add WidgetKit extension and make DMG
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           brew install xcodegen
@@ -112,6 +130,13 @@ jobs:
           test -d "$app"
           mkdir -p dist
           bash widget-apple/macos/package-widget.sh "$app" "$PWD/dist/now-hacked-desk_${ver}_universal.dmg"
+          # 업데이터는 DMG가 아니라 위젯이 들어 있는 .app 의 tar.gz 를 받는다.
+          pubkey=$(python3 -c 'import json; print(str(((json.load(open("src-tauri/tauri.conf.json")).get("plugins") or {}).get("updater") or {}).get("pubkey") or "").strip())')
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -n "$pubkey" ]; then
+            tarname="$PWD/dist/now-hacked-desk_${ver}_universal.app.tar.gz"
+            tar -czf "$tarname" -C "$(dirname "$app")" "$(basename "$app")"
+            npx tauri signer sign "$tarname"
+          fi
           ls -l dist
 
       - name: render widget previews
@@ -457,6 +482,7 @@ jobs:
                    "now-hacked-desk_${ver}_unsigned.ipa"; do
             test -s "dist/$f" || { echo "missing $f" >&2; exit 1; }
           done
+          python3 scripts/write-latest-json.py dist
           (cd dist && sha256sum -- *) | tee SHA256SUMS.txt
           mv SHA256SUMS.txt dist/
           sed "s/__VERSION__/$ver/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
