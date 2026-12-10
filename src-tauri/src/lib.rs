@@ -256,6 +256,9 @@ pub(crate) struct AppState {
     /// 확인만 해 둔 업데이트. 설치 버튼을 누를 때까지 받지 않는다.
     #[cfg(desktop)]
     pub(crate) pending: Mutex<Option<tauri_plugin_updater::Update>>,
+    /// 설치가 진행 중이면 두 번째 받기를 거절한다. 실패하면 다시 푼다.
+    #[cfg(desktop)]
+    pub(crate) installing: std::sync::atomic::AtomicBool,
 }
 
 fn now_ms() -> i64 {
@@ -1133,6 +1136,8 @@ pub fn run() {
                 widget_pos_gen: std::sync::atomic::AtomicU64::new(0),
                 #[cfg(desktop)]
                 pending: Mutex::new(None),
+                #[cfg(desktop)]
+                installing: std::sync::atomic::AtomicBool::new(false),
             });
 
             #[cfg(mobile)]

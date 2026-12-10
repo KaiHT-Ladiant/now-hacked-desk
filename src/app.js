@@ -345,8 +345,9 @@
       doRefresh({ switched: true, region: b.dataset.region });
     });
   });
+  let updateInstalling = false;
   function showUpdate(u) {
-    if (!u) return;
+    if (!u || updateInstalling) return;
     const note = $('update-note');
     if (note) note.textContent = u.message || note.textContent;
     const bar = $('updatebar');
@@ -365,8 +366,16 @@
     invoke('update_status').then(showUpdate).catch((e) => { if (note) note.textContent = String(e); });
   });
   bind('btn-update', 'click', () => {
+    if (updateInstalling) return;
+    updateInstalling = true;
+    const btn = $('btn-update');
+    if (btn) btn.disabled = true;
     $('update-text').textContent = '설치가 끝나면 앱이 다시 켜집니다…';
-    invoke('install_update').catch((e) => { $('update-text').textContent = String(e); });
+    invoke('install_update').catch((e) => {
+      updateInstalling = false;
+      if (btn) btn.disabled = false;
+      $('update-text').textContent = String(e);
+    });
   });
   bind('btn-update-later', 'click', () => { $('updatebar').hidden = true; });
   bind('btn-settings', 'click', () => setSheet(!$('sheet').classList.contains('open')));
