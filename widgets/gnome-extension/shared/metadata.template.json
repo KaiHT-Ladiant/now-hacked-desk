@@ -1,0 +1,10 @@
+{
+  "uuid": "now-hacked@kaiht.kr",
+  "name": "now-hacked",
+  "description": "now-hacked.com 의 최근 해킹·유출 사건을 상단 바에서 확인하는 확장. 피드(https://now-hacked.com/feed.xml)를 주기적으로 받아 새 사건을 알려 준다.",
+  "shell-version": __SHELL_VERSIONS__,
+  "url": "https://github.com/KaiHT-Ladiant/now-hacked-desk",
+  "settings-schema": "org.gnome.shell.extensions.now-hacked",
+  "version": 1,
+  "version-name": "1.0.0"
+}
