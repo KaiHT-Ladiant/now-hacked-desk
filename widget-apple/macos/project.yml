@@ -9,8 +9,7 @@ targets:
     deploymentTarget: "11.0"
     sources:
       - path: ../Shared
-    info:
-      path: Info.plist
+    # info: 를 쓰면 xcodegen 이 Info.plist 를 다시 써서 NSExtension 이 빠진다.
     entitlements:
       path: NowHackedWidget.entitlements
     settings:
