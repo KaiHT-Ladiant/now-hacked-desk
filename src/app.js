@@ -91,7 +91,8 @@
     const items = visibleItems();
     list.textContent = '';
     if (!items.length) {
-      list.appendChild(el('div', 'empty', state.loading ? '' : '표시할 사건이 없습니다'));
+      const empty = state.loading || state.error ? '' : '표시할 사건이 없습니다';
+      list.appendChild(el('div', 'empty', empty));
       return;
     }
     const frag = document.createDocumentFragment();
@@ -168,6 +169,11 @@
     }
   }
 
+  function pruneNewIds() {
+    const have = new Set(state.items.map((i) => i.id));
+    state.newIds.forEach((id) => { if (!have.has(id)) state.newIds.delete(id); });
+  }
+
   function showBanner() {
     const b = $('newbanner');
     const n = state.newIds.size;
@@ -194,10 +200,12 @@
   }
 
   function applyPayload(p, opts) {
+    opts = opts || {};
     if (p.scope && p.scope !== state.region) return;
     // 먼저 끝난 요청의 결과가 나중에 도착하면, 새 글 표시만 합치고 간격 안내는 유지한다.
     if (p.fetch_seq && state.fetchSeq && p.fetch_seq < state.fetchSeq) {
       (p.new_ids || []).forEach((id) => state.newIds.add(id));
+      pruneNewIds();
       if (p.new_ids && p.new_ids.length) {
         renderFilters();
         renderList('new');
@@ -207,18 +215,26 @@
     }
     if (p.fetch_seq) state.fetchSeq = p.fetch_seq;
 
+    const incoming = Array.isArray(p.items) ? p.items : [];
     const waited = p.show_cooldown ? (p.retry_after_ms || 0) : 0;
+    // 범위를 바꾸면 이전 목록과 NEW를 남기지 않는다. 그 외에는 빈 응답이 받아 둔 목록을 지우지 않는다.
+    const replace = !!(opts.force || incoming.length);
+    const next = replace ? incoming : state.items;
+    const changed = !U.sameIds(state.items, next);
+    if (opts.force) state.newIds = new Set();
+    (p.new_ids || []).forEach((id) => state.newIds.add(id));
+    state.items = next;
+    pruneNewIds();
+
     if (waited > 0) {
-      state.error = null;
+      state.error = p.error || null;
       state.showCooldown = true;
       state.cooldownUntil = Date.now() + waited;
-      if (p.fetched_at && !state.fetchedAt) state.fetchedAt = p.fetched_at;
-      const changed = !!(p.items && p.items.length && !U.sameIds(state.items, p.items));
-      if (p.items && p.items.length) state.items = p.items;
+      if (p.fetched_at && (!state.fetchedAt || opts.force)) state.fetchedAt = p.fetched_at;
       renderStatus();
       if (state.first || changed || opts.force) {
         renderFilters();
-        renderList(state.first ? 'all' : 'none');
+        renderList(state.first || opts.force ? 'all' : 'none');
         state.first = false;
       }
       armCooldown();
@@ -228,14 +244,8 @@
 
     stopCooldown();
     state.error = p.error || null;
-    const incoming = Array.isArray(p.items) ? p.items : [];
     if (!p.error) state.fetchedAt = p.fetched_at;
     else if (!state.fetchedAt && incoming.length) state.fetchedAt = p.fetched_at;
-    // 범위를 바꾸면 이전 범위 목록을 남기지 않는다. 그 외에는 빈 응답이 캐시를 지우지 않는다.
-    const next = (opts.force || incoming.length) ? incoming : state.items;
-    const changed = !U.sameIds(state.items, next);
-    (p.new_ids || []).forEach((id) => state.newIds.add(id));
-    state.items = next;
     renderStatus();
     if (state.first || changed || opts.force) {
       renderFilters();

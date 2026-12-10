@@ -133,6 +133,9 @@ struct ScopeDisk {
     /// 이 범위를 한 번이라도 성공적으로 받았는지. 처음에는 알림·NEW 없이 기준선만 잡는다.
     #[serde(default)]
     ready: bool,
+    /// 마지막 수신 실패. 성공하면 비운다. 간격에 막힌 빈 캐시가 성공처럼 보이지 않게 한다.
+    #[serde(default)]
+    last_error: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -155,6 +158,7 @@ struct ScopeCache {
     etag: String,
     last_modified: String,
     ready: bool,
+    last_error: String,
 }
 
 impl ScopeCache {
@@ -165,6 +169,7 @@ impl ScopeCache {
             etag: d.etag,
             last_modified: d.last_modified,
             ready: d.ready,
+            last_error: d.last_error,
         }
     }
 
@@ -175,6 +180,7 @@ impl ScopeCache {
             etag: self.etag.clone(),
             last_modified: self.last_modified.clone(),
             ready: self.ready,
+            last_error: self.last_error.clone(),
         }
     }
 }
@@ -210,6 +216,7 @@ fn caches_from_disk(disk: FetchDisk) -> Caches {
             etag: String::new(),
             last_modified: String::new(),
             ready: disk.last_fetch_ms > 0 || !disk.items.is_empty(),
+            last_error: String::new(),
         },
     };
     let domestic = disk.domestic.map(ScopeCache::from_disk).unwrap_or_default();
@@ -431,10 +438,17 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Pa
     let _g = st.fetch_lock.lock().unwrap();
     let seq = next_seq(&st);
     let now = now_ms();
-    let (mut gate_at, cached, etag, last_modified, ready) = {
+    let (mut gate_at, cached, etag, last_modified, ready, last_error) = {
         let caches = st.caches.lock().unwrap();
         let slot = caches.get(scope);
-        (slot.last_fetch_ms, slot.items.clone(), slot.etag.clone(), slot.last_modified.clone(), slot.ready)
+        (
+            slot.last_fetch_ms,
+            slot.items.clone(),
+            slot.etag.clone(),
+            slot.last_modified.clone(),
+            slot.ready,
+            slot.last_error.clone(),
+        )
     };
     let mut gate = feed::FetchGate { last_fetch_ms: gate_at };
     if let Err(remaining) = gate.try_acquire(now) {
@@ -449,15 +463,26 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Pa
         if matches!(cause, FetchCause::Tray) && !window_visible(app) {
             toast_cooldown(app, remaining);
         }
+        // 실패 직후 간격에 걸린 빈 범위는 성공한 빈 목록처럼 보이지 않게 오류를 남긴다.
+        let blocked_empty = cached.is_empty() && !ready;
+        let error = if blocked_empty {
+            Some(if last_error.is_empty() {
+                "이 범위를 아직 받지 못했습니다".to_string()
+            } else {
+                last_error
+            })
+        } else {
+            None
+        };
         return Payload {
             items: cached,
             new_ids: vec![],
             fetched_at: gate_at,
-            error: None,
+            error,
             retry_after_ms: remaining,
             fetch_seq: seq,
             scope: scope.as_str().to_string(),
-            show_cooldown: show_cooldown(cause),
+            show_cooldown: show_cooldown(cause) || blocked_empty,
         };
     }
     {
@@ -472,6 +497,11 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Pa
     let fetched = match http_get(&url, &etag, &last_modified, bust) {
         Ok(v) => v,
         Err(e) => {
+            {
+                let mut caches = st.caches.lock().unwrap();
+                caches.get_mut(scope).last_error = e.clone();
+                save_caches(&st.dir, &caches);
+            }
             return Payload {
                 items: cached,
                 new_ids: vec![],
@@ -493,6 +523,7 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Pa
         if !fetched.last_modified.is_empty() {
             slot.last_modified = fetched.last_modified;
         }
+        slot.last_error.clear();
         let items = slot.items.clone();
         save_caches(&st.dir, &caches);
         return Payload {
@@ -522,6 +553,7 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Pa
                 let slot = caches.get_mut(scope);
                 slot.items = items.clone();
                 slot.ready = true;
+                slot.last_error.clear();
                 if !fetched.etag.is_empty() {
                     slot.etag = fetched.etag;
                 }
@@ -544,16 +576,23 @@ fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Pa
                 show_cooldown: false,
             }
         }
-        Err(e) => Payload {
-            items: cached,
-            new_ids: vec![],
-            fetched_at: now_ms(),
-            error: Some(e),
-            retry_after_ms: 0,
-            fetch_seq: seq,
-            scope: scope.as_str().to_string(),
-            show_cooldown: false,
-        },
+        Err(e) => {
+            {
+                let mut caches = st.caches.lock().unwrap();
+                caches.get_mut(scope).last_error = e.clone();
+                save_caches(&st.dir, &caches);
+            }
+            Payload {
+                items: cached,
+                new_ids: vec![],
+                fetched_at: now_ms(),
+                error: Some(e),
+                retry_after_ms: 0,
+                fetch_seq: seq,
+                scope: scope.as_str().to_string(),
+                show_cooldown: false,
+            }
+        }
     }
 }
 

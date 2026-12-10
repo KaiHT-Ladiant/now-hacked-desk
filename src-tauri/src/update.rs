@@ -54,7 +54,8 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
     if !configured(app.config()) {
         return Err("서명 공개키가 없어 업데이트를 설치할 수 없습니다".into());
     }
-    let update = app.state::<AppState>().pending.lock().unwrap().take();
+    // 받기 전에 빼 두면 실패했을 때 설치 버튼이 다시 눌리지 않는다. 끝날 때까지 남겨 둔다.
+    let update = app.state::<AppState>().pending.lock().unwrap().clone();
     let Some(update) = update else {
         return Err("먼저 업데이트를 확인하세요".into());
     };
@@ -62,5 +63,6 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
         .download_and_install(|_, _| {}, || {})
         .await
         .map_err(|e| format!("설치 실패: {e}"))?;
+    *app.state::<AppState>().pending.lock().unwrap() = None;
     app.restart();
 }
