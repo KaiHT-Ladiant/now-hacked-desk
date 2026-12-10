@@ -10,11 +10,14 @@ import sys
 
 apk, perms_file = sys.argv[1], sys.argv[2]
 pkg = "kr.kaiht.now_hacked_desk"
-# 앱이 원래 쓰던 것들. 위젯 때문에 더한 권한은 없다.
+# 1.1.4 APK에 이미 있던 권한 그대로다. 위젯 때문에 더한 권한은 없다.
+# RECEIVE_BOOT_COMPLETED, WAKE_LOCK 은 tauri-plugin-notification(예약 알림 복원)이 선언한다.
 # DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION 은 androidx.core 가 앱 내부용으로 선언하는 서명 권한이다.
 allowed = {
     "android.permission.INTERNET",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.WAKE_LOCK",
     f"{pkg}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 
@@ -24,7 +27,7 @@ print("uses-permission:", sorted(used))
 extra = used - allowed
 if extra:
     sys.exit(f"unexpected permissions: {sorted(extra)}")
-for bad in ("RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "FOREGROUND_SERVICE", "ACCESS_NETWORK_STATE"):
+for bad in ("FOREGROUND_SERVICE", "ACCESS_NETWORK_STATE", "SCHEDULE_EXACT_ALARM"):
     if any(bad in p for p in used):
         sys.exit(f"widget must not add {bad}")
 

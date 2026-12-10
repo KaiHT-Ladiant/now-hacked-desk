@@ -57,7 +57,7 @@ jobs:
       - name: collect
         run: |
           set -euo pipefail
-          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test "${GITHUB_REF_NAME#v}" = "$conf_ver"
           fi
@@ -103,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           brew install xcodegen
-          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test "${GITHUB_REF_NAME#v}" = "$conf_ver"
           fi
@@ -215,7 +215,7 @@ jobs:
           unsigned=$(find src-tauri/gen/android -name '*unsigned*.apk' | head -1)
           test -n "$unsigned"
           echo "unsigned apk: $unsigned"
-          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          conf_ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             test "${GITHUB_REF_NAME#v}" = "$conf_ver"
           fi
@@ -312,7 +312,7 @@ jobs:
           plutil -replace CFBundleDisplayName -string '지금 털린 곳' Payload/now-hacked-desk.app/Info.plist
           plutil -replace CFBundleName -string '지금 털린 곳' Payload/now-hacked-desk.app/Info.plist
           test -f Payload/now-hacked-desk.app/now-hacked-desk
-          ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          ver=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')
           ditto -c -k --sequesterRsrc --keepParent Payload "now-hacked-desk_${ver}_unsigned.ipa"
           mkdir ipa-check
           ditto -x -k "now-hacked-desk_${ver}_unsigned.ipa" ipa-check
@@ -346,12 +346,13 @@ jobs:
           echo '--- assets ---'
           find "$checked/assets" -maxdepth 1 -print
           # 위젯 확장 (WidgetKit)
+          ls "$checked/PlugIns"
           appex="$checked/PlugIns/NowHackedWidget.appex"
           test -d "$appex"
-          test -f "$appex/NowHackedWidget"
+          test -f "$appex/$(plutil -extract CFBundleExecutable raw "$appex/Info.plist")"
           test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$appex/Info.plist")" = "com.apple.widgetkit-extension"
           test "$(plutil -extract CFBundleIdentifier raw "$appex/Info.plist")" = "kr.kaiht.now-hacked-desk.widget"
-          lipo -info "$appex/NowHackedWidget"
+          lipo -info "$appex/$(plutil -extract CFBundleExecutable raw "$appex/Info.plist")"
           echo "ipa=now-hacked-desk_${ver}_unsigned.ipa" >> "$GITHUB_ENV"
 
       - name: iOS simulator screenshot
@@ -450,7 +451,7 @@ jobs:
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           ver="${tag#v}"
-          test "$ver" = "$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
+          test "$ver" = "$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')"
           for f in "now-hacked-desk_${ver}_x64-setup.exe" "now-hacked-desk_${ver}_amd64.deb" \
                    "now-hacked-desk_${ver}_universal.dmg" "now-hacked-desk_${ver}_universal.apk" \
                    "now-hacked-desk_${ver}_unsigned.ipa"; do
