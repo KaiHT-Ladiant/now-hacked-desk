@@ -347,9 +347,11 @@
   });
   let updateInstalling = false;
   function showUpdate(u) {
-    if (!u || updateInstalling) return;
+    if (!u) return;
     const note = $('update-note');
     if (note) note.textContent = u.message || note.textContent;
+    // 설치 중에는 확인 결과로 설치 안내 문구를 덮지 않는다. 설정 문구는 위에서 갱신한다.
+    if (updateInstalling) return;
     const bar = $('updatebar');
     if (!bar) return;
     if (u.available) {
@@ -361,6 +363,7 @@
     }
   }
   bind('btn-check-update', 'click', () => {
+    if (updateInstalling) return;
     const note = $('update-note');
     if (note) note.textContent = '확인하는 중…';
     invoke('update_status').then(showUpdate).catch((e) => { if (note) note.textContent = String(e); });
