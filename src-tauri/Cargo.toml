@@ -4,7 +4,7 @@ version = "1.2.0"
 description = "지금 털린 곳 — 데스크톱 뉴스 클라이언트"
 authors = ["Kai_HT"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.90"
 
 [lib]
 name = "now_hacked_desk_lib"
@@ -27,6 +27,7 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"

@@ -10,7 +10,7 @@
   const $ = (id) => document.getElementById(id);
 
   const state = {
-    items: [], newIds: new Set(), filter: '전체', lite: false,
+    items: [], newIds: new Set(), filter: '전체', region: 'all', lite: false,
     settings: null, fetchedAt: null, error: null, loading: false, first: true,
     cooldownUntil: 0, showCooldown: false, fetchSeq: 0,
   };
@@ -144,7 +144,10 @@
     const left = cooldownLeft();
     const copy = left > 0 ? U.cooldownCopy(left) : null;
     if (state.loading && left <= 0) s.textContent = '갱신 중…';
-    else if (copy) s.textContent = copy.status + ' · ' + poll + '분마다';
+    else if (copy) {
+      const last = state.fetchedAt ? ('마지막 갱신 ' + U.fmtClock(state.fetchedAt) + ' · ') : '';
+      s.textContent = last + copy.status + ' · ' + poll + '분마다';
+    }
     else if (state.fetchedAt) s.textContent = '마지막 갱신 ' + U.fmtClock(state.fetchedAt) + ' · ' + poll + '분마다';
     else s.textContent = '불러오는 중…';
     const btn = $('btn-refresh');
@@ -175,7 +178,23 @@
   }
 
   /* ---------- 데이터 ---------- */
+  function paintRegion(region) {
+    state.region = region === 'domestic' ? 'domestic' : 'all';
+    document.querySelectorAll('#regions .fchip').forEach((b) => {
+      const on = b.dataset.region === state.region;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    const title = $('sub-title');
+    if (title) {
+      title.textContent = state.region === 'domestic'
+        ? '국내 해킹·개인정보 유출 사건'
+        : '전체 지역 해킹·유출 사건';
+    }
+  }
+
   function applyPayload(p, opts) {
+    if (p.scope && p.scope !== state.region) return;
     // 먼저 끝난 요청의 결과가 나중에 도착하면, 새 글 표시만 합치고 간격 안내는 유지한다.
     if (p.fetch_seq && state.fetchSeq && p.fetch_seq < state.fetchSeq) {
       (p.new_ids || []).forEach((id) => state.newIds.add(id));
@@ -188,7 +207,7 @@
     }
     if (p.fetch_seq) state.fetchSeq = p.fetch_seq;
 
-    const waited = p.retry_after_ms || 0;
+    const waited = p.show_cooldown ? (p.retry_after_ms || 0) : 0;
     if (waited > 0) {
       state.error = null;
       state.showCooldown = true;
@@ -209,11 +228,14 @@
 
     stopCooldown();
     state.error = p.error || null;
+    const incoming = Array.isArray(p.items) ? p.items : [];
     if (!p.error) state.fetchedAt = p.fetched_at;
-    else if (!state.fetchedAt && p.items.length) state.fetchedAt = p.fetched_at;
-    const changed = !U.sameIds(state.items, p.items);
+    else if (!state.fetchedAt && incoming.length) state.fetchedAt = p.fetched_at;
+    // 범위를 바꾸면 이전 범위 목록을 남기지 않는다. 그 외에는 빈 응답이 캐시를 지우지 않는다.
+    const next = (opts.force || incoming.length) ? incoming : state.items;
+    const changed = !U.sameIds(state.items, next);
     (p.new_ids || []).forEach((id) => state.newIds.add(id));
-    state.items = p.items.length ? p.items : state.items;
+    state.items = next;
     renderStatus();
     if (state.first || changed || opts.force) {
       renderFilters();
@@ -224,18 +246,26 @@
   }
 
   let loadStart = 0;
-  async function doRefresh(startup) {
+  async function doRefresh(opts) {
+    opts = opts || {};
     if (state.loading) return;
+    const startup = !!opts.startup;
+    const switched = !!opts.switched;
+    if (switched) {
+      paintRegion(opts.region);
+      state.filter = '전체';
+    }
     state.loading = true;
     loadStart = Date.now();
-    const quiet = cooldownLeft() > 0;
+    const quiet = !switched && cooldownLeft() > 0;
     if (!quiet) document.body.classList.add('loading');
     renderStatus();
     let blocked = false;
     try {
-      const p = await invoke('refresh', { startup: !!startup });
-      blocked = (p.retry_after_ms || 0) > 0;
-      applyPayload(p, {});
+      if (switched) await invoke('set_region', { region: state.region });
+      const p = await invoke('refresh', { startup: startup, switched: switched });
+      blocked = !!(p.show_cooldown && p.retry_after_ms);
+      applyPayload(p, { force: switched });
     } catch (e) {
       state.error = String(e);
       renderStatus();
@@ -265,6 +295,7 @@
     $('btn-pin').setAttribute('aria-pressed', String(s.always_on_top));
     $('ver').textContent = 'v' + s.version;
     $('poll').textContent = s.poll_minutes;
+    paintRegion(s.region);
     const liteChanged = state.lite !== s.lite;
     state.lite = s.lite;
     document.body.classList.toggle('lite', s.lite);
@@ -297,7 +328,37 @@
     const n = $(id);
     if (n) n.addEventListener(ev, fn);
   }
-  bind('btn-refresh', 'click', () => doRefresh(false));
+  bind('btn-refresh', 'click', () => doRefresh());
+  document.querySelectorAll('#regions .fchip').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (b.dataset.region === state.region) return;
+      doRefresh({ switched: true, region: b.dataset.region });
+    });
+  });
+  function showUpdate(u) {
+    if (!u) return;
+    const note = $('update-note');
+    if (note) note.textContent = u.message || note.textContent;
+    const bar = $('updatebar');
+    if (!bar) return;
+    if (u.available) {
+      const notes = u.notes ? ' ' + u.notes : '';
+      $('update-text').textContent = '새 버전 ' + u.version + '이 있습니다.' + notes;
+      bar.hidden = false;
+    } else {
+      bar.hidden = true;
+    }
+  }
+  bind('btn-check-update', 'click', () => {
+    const note = $('update-note');
+    if (note) note.textContent = '확인하는 중…';
+    invoke('update_status').then(showUpdate).catch((e) => { if (note) note.textContent = String(e); });
+  });
+  bind('btn-update', 'click', () => {
+    $('update-text').textContent = '설치가 끝나면 앱이 다시 켜집니다…';
+    invoke('install_update').catch((e) => { $('update-text').textContent = String(e); });
+  });
+  bind('btn-update-later', 'click', () => { $('updatebar').hidden = true; });
   bind('btn-settings', 'click', () => setSheet(!$('sheet').classList.contains('open')));
   bind('scrim', 'click', () => setSheet(false));
   bind('opt-lite', 'change', (e) => invoke('set_lite', { on: e.target.checked, user: true }));
@@ -332,6 +393,7 @@
 
   listen('feed', (ev) => applyPayload(ev.payload, {}));
   listen('settings', (ev) => applySettings(ev.payload));
+  listen('update', (ev) => showUpdate(ev.payload));
 
   reducedMq.addEventListener('change', () => {
     if (state.settings && !state.settings.lite_user_set) invoke('set_lite', { on: reducedMq.matches, user: false });
@@ -352,7 +414,7 @@
     list.addEventListener('touchend', () => {
       if (!pulling) return;
       pulling = false;
-      doRefresh(false);
+      doRefresh();
     });
   }
 
@@ -362,7 +424,7 @@
     showBanner();
     renderStatus();
     // 모바일은 백그라운드 폴링이 없다. 다시 열면 최소 5분 간격을 지키며 받아 온다.
-    if (mobile) doRefresh(false);
+    if (mobile) doRefresh();
   });
 
   /* ---------- 시작 ---------- */
@@ -385,6 +447,6 @@
       enablePullRefresh();
       invoke('plugin:notification|request_permission').catch(() => {});
     }
-    doRefresh(true);
+    doRefresh({ startup: true });
   })();
 })();

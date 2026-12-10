@@ -1,5 +1,7 @@
 mod feed;
 #[cfg(desktop)]
+mod update;
+#[cfg(desktop)]
 mod widget;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -23,7 +25,6 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
-const FEED_URL: &str = "https://now-hacked.com/feed.xml";
 const POLL_NORMAL: u64 = 5 * 60;
 const POLL_LITE: u64 = 15 * 60;
 const SEEN_CAP: usize = 1000;
@@ -48,6 +49,13 @@ struct Settings {
     /// 위젯 창의 마지막 위치 (물리 픽셀)
     #[serde(default)]
     widget_pos: Option<(i32, i32)>,
+    /// "all" (기본, feed.xml) 또는 "domestic" (feed.xml?region=domestic)
+    #[serde(default = "default_region")]
+    region: String,
+}
+
+fn default_region() -> String {
+    "all".into()
 }
 
 impl Default for Settings {
@@ -60,6 +68,7 @@ impl Default for Settings {
             tray_hint_shown: false,
             widget: false,
             widget_pos: None,
+            region: default_region(),
         }
     }
 }
@@ -82,37 +91,151 @@ struct Payload {
     retry_after_ms: i64,
     /// 응답 순서. 늦게 도착한 이전 결과는 화면의 간격 안내를 지우지 않는다.
     fetch_seq: u64,
+    /// 이 결과가 어느 범위의 피드인지. 화면이 다른 범위를 보고 있으면 무시한다.
+    scope: String,
+    /// 수동 새로고침·트레이에서만 남은 시간 안내를 띄운다. 시작·범위 전환은 캐시를 그냥 보여 준다.
+    show_cooldown: bool,
+}
+
+#[derive(Serialize, Clone)]
+pub(crate) struct UpdateView {
+    pub configured: bool,
+    pub available: bool,
+    pub current: String,
+    pub version: String,
+    pub notes: String,
+    pub message: String,
+}
+
+impl UpdateView {
+    pub(crate) fn plain(configured: bool, message: impl Into<String>) -> Self {
+        Self {
+            configured,
+            available: false,
+            current: env!("CARGO_PKG_VERSION").to_string(),
+            version: String::new(),
+            notes: String::new(),
+            message: message.into(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
-struct FetchDisk {
+struct ScopeDisk {
     #[serde(default)]
     last_fetch_ms: i64,
     #[serde(default)]
     items: Vec<Item>,
+    #[serde(default)]
+    etag: String,
+    #[serde(default)]
+    last_modified: String,
+    /// 이 범위를 한 번이라도 성공적으로 받았는지. 처음에는 알림·NEW 없이 기준선만 잡는다.
+    #[serde(default)]
+    ready: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct FetchDisk {
+    /// 예전 한 칸 캐시. 전체 범위로 이어 받는다.
+    #[serde(default)]
+    last_fetch_ms: i64,
+    #[serde(default)]
+    items: Vec<Item>,
+    #[serde(default)]
+    all: Option<ScopeDisk>,
+    #[serde(default)]
+    domestic: Option<ScopeDisk>,
+}
+
+#[derive(Clone, Default)]
+struct ScopeCache {
+    last_fetch_ms: i64,
+    items: Vec<Item>,
+    etag: String,
+    last_modified: String,
+    ready: bool,
+}
+
+impl ScopeCache {
+    fn from_disk(d: ScopeDisk) -> Self {
+        Self {
+            last_fetch_ms: d.last_fetch_ms,
+            items: d.items,
+            etag: d.etag,
+            last_modified: d.last_modified,
+            ready: d.ready,
+        }
+    }
+
+    fn to_disk(&self) -> ScopeDisk {
+        ScopeDisk {
+            last_fetch_ms: self.last_fetch_ms,
+            items: self.items.clone(),
+            etag: self.etag.clone(),
+            last_modified: self.last_modified.clone(),
+            ready: self.ready,
+        }
+    }
+}
+
+struct Caches {
+    all: ScopeCache,
+    domestic: ScopeCache,
+}
+
+impl Caches {
+    fn get(&self, scope: feed::Scope) -> &ScopeCache {
+        match scope {
+            feed::Scope::All => &self.all,
+            feed::Scope::Domestic => &self.domestic,
+        }
+    }
+
+    fn get_mut(&mut self, scope: feed::Scope) -> &mut ScopeCache {
+        match scope {
+            feed::Scope::All => &mut self.all,
+            feed::Scope::Domestic => &mut self.domestic,
+        }
+    }
+}
+
+/// 예전 fetch.json(한 칸)은 전체 범위다. `all`이 있으면 그것을 쓴다.
+fn caches_from_disk(disk: FetchDisk) -> Caches {
+    let all = match disk.all {
+        Some(scope) => ScopeCache::from_disk(scope),
+        None => ScopeCache {
+            last_fetch_ms: disk.last_fetch_ms,
+            items: disk.items.clone(),
+            etag: String::new(),
+            last_modified: String::new(),
+            ready: disk.last_fetch_ms > 0 || !disk.items.is_empty(),
+        },
+    };
+    let domestic = disk.domestic.map(ScopeCache::from_disk).unwrap_or_default();
+    Caches { all, domestic }
 }
 
 /// 어떤 경로로 피드를 요청했는지. HTTP는 모두 fetch_and_apply 한 곳에서만 나간다.
-#[derive(Clone, Copy)]
-#[allow(dead_code)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum FetchCause {
-    /// 창의 새로고침 버튼
+    /// 창의 새로고침 버튼. CDN 캐시를 우회한다.
     Manual,
-    /// 트레이 / macOS 메뉴 막대 "지금 새로고침"
+    /// 트레이 / macOS 메뉴 막대 "지금 새로고침". CDN 캐시를 우회한다.
     Tray,
     /// 앱 시작 시 한 번
     Startup,
-    /// 백그라운드 주기
+    /// 백그라운드 주기. CDN max-age(10분)를 그대로 둔다.
     Background,
+    /// 전체/국내 전환. 그 범위의 캐시가 간격 안이면 네트워크를 치지 않는다.
+    Switched,
 }
 
-struct AppState {
+pub(crate) struct AppState {
     dir: PathBuf,
     settings: Mutex<Settings>,
     seen: Mutex<SeenStore>,
-    latest: Mutex<Vec<Item>>,
-    /// 마지막 피드 HTTP를 시작한 시각(epoch ms). 0이면 아직 없음. fetch_lock 안에서만 다룬다.
-    last_fetch_ms: Mutex<i64>,
+    caches: Mutex<Caches>,
     fetch_seq: Mutex<u64>,
     fetch_lock: Mutex<()>,
     wake: Mutex<mpsc::Sender<()>>,
@@ -123,6 +246,9 @@ struct AppState {
     /// 위젯 위치 저장 디바운스용 번호
     #[cfg(desktop)]
     widget_pos_gen: std::sync::atomic::AtomicU64,
+    /// 확인만 해 둔 업데이트. 설치 버튼을 누를 때까지 받지 않는다.
+    #[cfg(desktop)]
+    pub(crate) pending: Mutex<Option<tauri_plugin_updater::Update>>,
 }
 
 fn now_ms() -> i64 {
@@ -145,15 +271,63 @@ fn save_json<T: Serialize>(p: &PathBuf, v: &T) {
     }
 }
 
-fn http_get(url: &str) -> Result<String, String> {
+struct FetchedFeed {
+    not_modified: bool,
+    body: String,
+    etag: String,
+    last_modified: String,
+}
+
+fn header_string(resp: &ureq::Response, name: &str) -> String {
+    resp.header(name).unwrap_or("").trim().to_string()
+}
+
+fn read_body(resp: ureq::Response) -> Result<String, String> {
+    let mut buf = String::new();
+    resp.into_reader()
+        .take(4 * 1024 * 1024)
+        .read_to_string(&mut buf)
+        .map_err(|e| format!("수신 실패: {e}"))?;
+    Ok(buf)
+}
+
+/// 조건부 요청(ETag, Last-Modified)을 보낸다. 저장된 값이 없으면 헤더를 빼 둔다.
+/// `bust`면 Cache-Control: no-cache 도 붙인다. CDN을 실제로 빗나가게 하는 것은 호출자가 붙인 `nc` 쿼리다.
+fn http_get(url: &str, etag: &str, last_modified: &str, bust: bool) -> Result<FetchedFeed, String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
         .user_agent(concat!("now-hacked-desk/", env!("CARGO_PKG_VERSION")))
         .build();
-    let resp = agent.get(url).call().map_err(|e| format!("연결 실패: {e}"))?;
-    let mut buf = String::new();
-    resp.into_reader().take(4 * 1024 * 1024).read_to_string(&mut buf).map_err(|e| format!("수신 실패: {e}"))?;
-    Ok(buf)
+    let req = agent.get(url).set("Accept", "application/rss+xml, application/xml, text/xml, */*");
+    let req = if bust {
+        req.set("Cache-Control", "no-cache").set("Pragma", "no-cache")
+    } else {
+        req
+    };
+    let req = if etag.is_empty() { req } else { req.set("If-None-Match", etag) };
+    let req = if last_modified.is_empty() { req } else { req.set("If-Modified-Since", last_modified) };
+    match req.call() {
+        Ok(resp) => {
+            let etag = header_string(&resp, "etag");
+            let last_modified = header_string(&resp, "last-modified");
+            let body = read_body(resp)?;
+            Ok(FetchedFeed { not_modified: false, body, etag, last_modified })
+        }
+        Err(ureq::Error::Status(304, resp)) => Ok(FetchedFeed {
+            not_modified: true,
+            body: String::new(),
+            etag: {
+                let v = header_string(&resp, "etag");
+                if v.is_empty() { etag.to_string() } else { v }
+            },
+            last_modified: {
+                let v = header_string(&resp, "last-modified");
+                if v.is_empty() { last_modified.to_string() } else { v }
+            },
+        }),
+        Err(ureq::Error::Status(code, _)) => Err(format!("응답 {code}")),
+        Err(e) => Err(format!("연결 실패: {e}")),
+    }
 }
 
 fn window_active(app: &AppHandle) -> bool {
@@ -188,8 +362,43 @@ fn window_visible(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-fn save_fetch(dir: &PathBuf, last_fetch_ms: i64, items: &[Item]) {
-    save_json(&dir.join("fetch.json"), &FetchDisk { last_fetch_ms, items: items.to_vec() });
+fn current_scope(app: &AppHandle) -> feed::Scope {
+    feed::Scope::parse(&app.state::<AppState>().settings.lock().unwrap().region)
+}
+
+fn save_caches(dir: &PathBuf, caches: &Caches) {
+    let all = caches.all.to_disk();
+    save_json(
+        &dir.join("fetch.json"),
+        &FetchDisk {
+            last_fetch_ms: all.last_fetch_ms,
+            items: all.items.clone(),
+            all: Some(all),
+            domestic: Some(caches.domestic.to_disk()),
+        },
+    );
+}
+
+fn remember_ids(seen: &mut SeenStore, items: &[Item], new_ids: &[String], baseline: bool) {
+    if !seen.initialized {
+        seen.ids = items.iter().rev().map(|i| i.id.clone()).collect();
+        seen.initialized = true;
+    } else if baseline {
+        let have: HashSet<String> = seen.ids.iter().cloned().collect();
+        for item in items.iter().rev() {
+            if !have.contains(&item.id) {
+                seen.ids.push(item.id.clone());
+            }
+        }
+    } else {
+        for id in new_ids.iter().rev() {
+            seen.ids.push(id.clone());
+        }
+    }
+    if seen.ids.len() > SEEN_CAP {
+        let cut = seen.ids.len() - SEEN_CAP;
+        seen.ids.drain(0..cut);
+    }
 }
 
 fn next_seq(st: &AppState) -> u64 {
@@ -199,86 +408,161 @@ fn next_seq(st: &AppState) -> u64 {
 }
 
 fn announce_new(cause: FetchCause) -> bool {
-    !matches!(cause, FetchCause::Manual)
+    !matches!(cause, FetchCause::Manual | FetchCause::Switched)
+}
+
+fn show_cooldown(cause: FetchCause) -> bool {
+    matches!(cause, FetchCause::Manual | FetchCause::Tray)
+}
+
+fn bust_cache(cause: FetchCause) -> bool {
+    matches!(cause, FetchCause::Manual | FetchCause::Tray)
+}
+
+fn empty_payload(scope: feed::Scope, seq: u64) -> Payload {
+    Payload { scope: scope.as_str().to_string(), fetch_seq: seq, ..Payload::default() }
 }
 
 /// 피드를 받아 새 항목을 판별하고 seen 저장. 직렬화됨.
-/// 수동 버튼, 트레이/macOS 메뉴 막대, 시작, 백그라운드가 모두 이 함수만 호출한다.
-/// 마지막 HTTP 이후 5분이 지나기 전에는 네트워크 요청을 만들지 않는다.
-fn fetch_and_apply(app: &AppHandle, cause: FetchCause) -> Payload {
+/// 수동 버튼, 트레이/macOS 메뉴 막대, 시작, 범위 전환, 백그라운드가 모두 이 함수만 호출한다.
+/// 범위마다 마지막 HTTP 이후 5분이 지나기 전에는 네트워크 요청을 만들지 않는다.
+fn fetch_and_apply(app: &AppHandle, cause: FetchCause, scope: feed::Scope) -> Payload {
     let st = app.state::<AppState>();
     let _g = st.fetch_lock.lock().unwrap();
     let seq = next_seq(&st);
     let now = now_ms();
-    let mut last_slot = st.last_fetch_ms.lock().unwrap();
-    let mut gate = feed::FetchGate { last_fetch_ms: *last_slot };
+    let (mut gate_at, cached, etag, last_modified, ready) = {
+        let caches = st.caches.lock().unwrap();
+        let slot = caches.get(scope);
+        (slot.last_fetch_ms, slot.items.clone(), slot.etag.clone(), slot.last_modified.clone(), slot.ready)
+    };
+    let mut gate = feed::FetchGate { last_fetch_ms: gate_at };
     if let Err(remaining) = gate.try_acquire(now) {
         // 시계가 저장된 시각보다 뒤면 게이트가 기준을 지금으로 옮긴다. 그 시각을 남겨야
         // 5분을 기다려도 같은 미래 시각에 다시 막히지 않는다.
-        let rebased = gate.last_fetch_ms != *last_slot;
+        let rebased = gate.last_fetch_ms != gate_at;
         if rebased {
-            *last_slot = gate.last_fetch_ms;
+            gate_at = gate.last_fetch_ms;
+            st.caches.lock().unwrap().get_mut(scope).last_fetch_ms = gate_at;
+            save_caches(&st.dir, &st.caches.lock().unwrap());
         }
-        let fetched_at = *last_slot;
-        drop(last_slot);
-        let items = st.latest.lock().unwrap().clone();
-        if rebased {
-            save_fetch(&st.dir, fetched_at, &items);
-        }
-        // 창이 가려진 채 트레이/메뉴 막대에서 눌렀으면 알림으로 남은 시간을 보여 준다.
         if matches!(cause, FetchCause::Tray) && !window_visible(app) {
             toast_cooldown(app, remaining);
         }
         return Payload {
-            items,
+            items: cached,
             new_ids: vec![],
-            fetched_at,
+            fetched_at: gate_at,
             error: None,
             retry_after_ms: remaining,
             fetch_seq: seq,
+            scope: scope.as_str().to_string(),
+            show_cooldown: show_cooldown(cause),
         };
     }
-    *last_slot = gate.last_fetch_ms;
-    let last_ms = *last_slot;
-    drop(last_slot);
-    let cached = st.latest.lock().unwrap().clone();
-    // 요청을 시작한 시각을 먼저 남긴다. 실패해도, 앱을 다시 켜도 5분 안에서는 다시 치지 않는다.
-    save_fetch(&st.dir, last_ms, &cached);
+    {
+        let mut caches = st.caches.lock().unwrap();
+        caches.get_mut(scope).last_fetch_ms = gate.last_fetch_ms;
+        save_caches(&st.dir, &caches);
+    }
 
-    match http_get(FEED_URL).and_then(|x| feed::parse_feed(&x)) {
+    let bust = bust_cache(cause);
+    let url = scope.url(bust.then_some(now));
+    // 수동/트레이만 `nc`로 CloudFront(max-age=600)를 빗나간다. 조건부 헤더는 원본이 ETag를 줄 때 304로 끝난다.
+    let fetched = match http_get(&url, &etag, &last_modified, bust) {
+        Ok(v) => v,
+        Err(e) => {
+            return Payload {
+                items: cached,
+                new_ids: vec![],
+                fetched_at: now_ms(),
+                error: Some(e),
+                retry_after_ms: 0,
+                fetch_seq: seq,
+                scope: scope.as_str().to_string(),
+                show_cooldown: false,
+            };
+        }
+    };
+    if fetched.not_modified {
+        let mut caches = st.caches.lock().unwrap();
+        let slot = caches.get_mut(scope);
+        if !fetched.etag.is_empty() {
+            slot.etag = fetched.etag;
+        }
+        if !fetched.last_modified.is_empty() {
+            slot.last_modified = fetched.last_modified;
+        }
+        let items = slot.items.clone();
+        save_caches(&st.dir, &caches);
+        return Payload {
+            items,
+            new_ids: vec![],
+            fetched_at: now_ms(),
+            error: None,
+            retry_after_ms: 0,
+            fetch_seq: seq,
+            scope: scope.as_str().to_string(),
+            show_cooldown: false,
+        };
+    }
+
+    match feed::parse_feed(&fetched.body) {
         Ok(items) => {
             let mut seen = st.seen.lock().unwrap();
             let set: HashSet<String> = seen.ids.iter().cloned().collect();
-            // 최초 실행: 기준선만 잡고 알림/강조 없음
-            let new_ids = if seen.initialized { feed::diff_new(&items, &set) } else { Vec::new() };
-            for id in new_ids.iter().rev() {
-                seen.ids.push(id.clone());
-            }
-            if !seen.initialized {
-                seen.ids = items.iter().rev().map(|i| i.id.clone()).collect();
-                seen.initialized = true;
-            }
-            if seen.ids.len() > SEEN_CAP {
-                let cut = seen.ids.len() - SEEN_CAP;
-                seen.ids.drain(0..cut);
-            }
+            // 앱을 처음 켜거나, 이 범위를 처음 받을 때는 기준선만 잡고 알림/NEW 를 내지 않는다.
+            let baseline = !seen.initialized || !ready;
+            let new_ids = if baseline { Vec::new() } else { feed::diff_new(&items, &set) };
+            remember_ids(&mut seen, &items, &new_ids, baseline);
             save_json(&st.dir.join("seen.json"), &*seen);
             drop(seen);
-            *st.latest.lock().unwrap() = items.clone();
-            save_fetch(&st.dir, last_ms, &items);
+            {
+                let mut caches = st.caches.lock().unwrap();
+                let slot = caches.get_mut(scope);
+                slot.items = items.clone();
+                slot.ready = true;
+                if !fetched.etag.is_empty() {
+                    slot.etag = fetched.etag;
+                }
+                if !fetched.last_modified.is_empty() {
+                    slot.last_modified = fetched.last_modified;
+                }
+                save_caches(&st.dir, &caches);
+            }
             if announce_new(cause) && !new_ids.is_empty() && !window_active(app) {
                 toast(app, &items, &new_ids);
             }
-            Payload { items, new_ids, fetched_at: now_ms(), error: None, retry_after_ms: 0, fetch_seq: seq }
+            Payload {
+                items,
+                new_ids,
+                fetched_at: now_ms(),
+                error: None,
+                retry_after_ms: 0,
+                fetch_seq: seq,
+                scope: scope.as_str().to_string(),
+                show_cooldown: false,
+            }
         }
         Err(e) => Payload {
-            items: st.latest.lock().unwrap().clone(),
+            items: cached,
             new_ids: vec![],
             fetched_at: now_ms(),
             error: Some(e),
             retry_after_ms: 0,
             fetch_seq: seq,
+            scope: scope.as_str().to_string(),
+            show_cooldown: false,
         },
+    }
+}
+
+fn emit_feed_if_current(app: &AppHandle, scope: feed::Scope, payload: Payload) {
+    if current_scope(app) != scope {
+        return;
+    }
+    if payload.show_cooldown || payload.retry_after_ms == 0 || payload.error.is_some() {
+        let _ = app.emit("feed", payload);
     }
 }
 
@@ -370,6 +654,8 @@ struct SettingsView {
     poll_minutes: u64,
     opacity: u8,
     widget: bool,
+    region: String,
+    updater: bool,
 }
 
 fn settings_view(app: &AppHandle) -> SettingsView {
@@ -386,6 +672,11 @@ fn settings_view(app: &AppHandle) -> SettingsView {
         poll_minutes: poll_interval_secs(s.lite) / 60,
         opacity: clamp_opacity(s.opacity),
         widget: cfg!(desktop) && s.widget,
+        region: feed::Scope::parse(&s.region).as_str().to_string(),
+        #[cfg(desktop)]
+        updater: update::configured(app.config()),
+        #[cfg(not(desktop))]
+        updater: false,
     }
 }
 
@@ -469,8 +760,11 @@ fn widget_items(app: AppHandle) -> WidgetView {
     let n = widget::item_count(lite);
     #[cfg(mobile)]
     let n = 5;
-    let items = st.latest.lock().unwrap().iter().take(n).cloned().collect();
-    let fetched_at = *st.last_fetch_ms.lock().unwrap();
+    let scope = feed::Scope::parse(&st.settings.lock().unwrap().region);
+    let caches = st.caches.lock().unwrap();
+    let slot = caches.get(scope);
+    let items = slot.items.iter().take(n).cloned().collect();
+    let fetched_at = slot.last_fetch_ms;
     WidgetView { items, lite, fetched_at }
 }
 
@@ -554,16 +848,63 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn refresh(app: AppHandle, startup: bool) -> Payload {
+fn set_region(app: AppHandle, region: String) {
+    let scope = feed::Scope::parse(&region);
+    let st = app.state::<AppState>();
+    {
+        let mut s = st.settings.lock().unwrap();
+        s.region = scope.as_str().to_string();
+        save_json(&st.dir.join("settings.json"), &*s);
+    }
+    emit_settings(&app);
+}
+
+#[tauri::command]
+async fn refresh(app: AppHandle, startup: bool, switched: bool) -> Payload {
     let a = app.clone();
-    let cause = if startup { FetchCause::Startup } else { FetchCause::Manual };
-    let p = tauri::async_runtime::spawn_blocking(move || fetch_and_apply(&a, cause))
-        .await
-        .unwrap_or_default();
+    let cause = if switched {
+        FetchCause::Switched
+    } else if startup {
+        FetchCause::Startup
+    } else {
+        FetchCause::Manual
+    };
+    let p = tauri::async_runtime::spawn_blocking(move || {
+        let scope = current_scope(&a);
+        fetch_and_apply(&a, cause, scope)
+    })
+    .await
+    .unwrap_or_else(|_| empty_payload(feed::Scope::All, 0));
     // 창의 버튼과 시작 시 요청은 결과를 호출한 창에만 돌려준다. 위젯에는 다시 읽으라고만 알린다.
     #[cfg(desktop)]
     let _ = app.emit_to(widget::LABEL, "widget-refresh", ());
     p
+}
+
+#[tauri::command]
+async fn update_status(app: AppHandle) -> UpdateView {
+    #[cfg(desktop)]
+    {
+        update::status(&app).await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        UpdateView::plain(false, "모바일 설치본은 자동 업데이트를 쓰지 않습니다.")
+    }
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        update::install(&app).await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Err("모바일 설치본은 자동 업데이트를 쓰지 않습니다".into())
+    }
 }
 
 #[tauri::command]
@@ -705,18 +1046,28 @@ fn schedule_ios_reveal(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let ctx = tauri::generate_context!();
+    #[cfg(desktop)]
+    let updater_on = update::configured(ctx.config());
     let b = tauri::Builder::default();
     #[cfg(desktop)]
     let b = b
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])));
+    // 공개키가 없으면 플러그인을 올리지 않는다. 빈 키로 초기화하면 앱이 뜨지 않는다.
+    #[cfg(desktop)]
+    let b = if updater_on {
+        b.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        b
+    };
     b.plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            is_mobile, get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app,
+            is_mobile, get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, set_region, update_status, install_update, open_link, win_minimize, win_hide, quit_app,
             widget_items, set_widget, widget_open_app
         ])
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(desktop)]
             let handle = app.handle().clone();
             let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("now-hacked-desk"));
@@ -731,8 +1082,7 @@ pub fn run() {
                 dir,
                 settings: Mutex::new(settings.clone()),
                 seen: Mutex::new(seen),
-                latest: Mutex::new(disk.items),
-                last_fetch_ms: Mutex::new(disk.last_fetch_ms),
+                caches: Mutex::new(caches_from_disk(disk)),
                 fetch_seq: Mutex::new(0),
                 fetch_lock: Mutex::new(()),
                 wake: Mutex::new(tx),
@@ -742,6 +1092,8 @@ pub fn run() {
                 widget_item: Mutex::new(None),
                 #[cfg(desktop)]
                 widget_pos_gen: std::sync::atomic::AtomicU64::new(0),
+                #[cfg(desktop)]
+                pending: Mutex::new(None),
             });
 
             #[cfg(mobile)]
@@ -768,10 +1120,11 @@ pub fn run() {
             {
             let m_toggle = MenuItem::with_id(app, "toggle", "보이기 / 숨기기", true, None::<&str>)?;
             let m_refresh = MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?;
+            let m_update = MenuItem::with_id(app, "update", "업데이트 확인", true, None::<&str>)?;
             let m_pin = CheckMenuItem::with_id(app, "pin", "항상 위에", true, settings.always_on_top, None::<&str>)?;
             let m_widget = CheckMenuItem::with_id(app, "widget", "바탕화면 위젯", true, settings.widget, None::<&str>)?;
             let m_quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&m_toggle, &m_refresh, &m_pin, &m_widget, &m_quit])?;
+            let menu = Menu::with_items(app, &[&m_toggle, &m_refresh, &m_update, &m_pin, &m_widget, &m_quit])?;
             *app.state::<AppState>().pin_item.lock().unwrap() = Some(m_pin.clone());
             *app.state::<AppState>().widget_item.lock().unwrap() = Some(m_widget.clone());
             let tray = TrayIconBuilder::with_id("main");
@@ -789,8 +1142,21 @@ pub fn run() {
                     "refresh" => {
                         let a = app.clone();
                         std::thread::spawn(move || {
-                            let p = fetch_and_apply(&a, FetchCause::Tray);
-                            let _ = a.emit("feed", p);
+                            let scope = current_scope(&a);
+                            let p = fetch_and_apply(&a, FetchCause::Tray, scope);
+                            emit_feed_if_current(&a, scope, p);
+                            let _ = a.emit_to(widget::LABEL, "widget-refresh", ());
+                        });
+                    }
+                    "update" => {
+                        let a = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let view = update::status(&a).await;
+                            let hidden = !window_visible(&a);
+                            if hidden {
+                                let _ = a.notification().builder().title("지금 털린 곳").body(view.message.clone()).show();
+                            }
+                            let _ = a.emit("update", view);
                         });
                     }
                     "pin" => {
@@ -840,25 +1206,40 @@ pub fn run() {
 
             // 백그라운드 폴링은 데스크톱만. 모바일은 포그라운드와 당겨서 새로고침만 쓰고, 서비스는 두지 않는다.
             #[cfg(desktop)]
+            if updater_on {
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let view = update::status(&h).await;
+                    if view.available {
+                        let _ = h.emit("update", view);
+                    }
+                });
+            }
+
+            // 백그라운드 폴링은 데스크톱만. 지금 보고 있는 범위만 받는다.
+            // 모바일은 포그라운드와 당겨서 새로고침만 쓰고, 서비스는 두지 않는다.
+            #[cfg(desktop)]
             std::thread::spawn(move || loop {
                 match rx.recv_timeout(Duration::from_secs(poll_secs(&handle))) {
                     Ok(()) => continue, // 설정 변경 → 주기 다시 계산
                     Err(mpsc::RecvTimeoutError::Timeout) => {
-                        let p = fetch_and_apply(&handle, FetchCause::Background);
+                        let scope = current_scope(&handle);
+                        let p = fetch_and_apply(&handle, FetchCause::Background, scope);
                         if p.retry_after_ms > 0 {
                             let extra = Duration::from_millis(p.retry_after_ms.max(0) as u64);
                             match rx.recv_timeout(extra) {
                                 Ok(()) => continue,
                                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                                    let p2 = fetch_and_apply(&handle, FetchCause::Background);
+                                    let scope = current_scope(&handle);
+                                    let p2 = fetch_and_apply(&handle, FetchCause::Background, scope);
                                     if p2.retry_after_ms == 0 {
-                                        let _ = handle.emit("feed", p2);
+                                        emit_feed_if_current(&handle, scope, p2);
                                     }
                                 }
                                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
                             }
                         } else {
-                            let _ = handle.emit("feed", p);
+                            emit_feed_if_current(&handle, scope, p);
                         }
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -897,7 +1278,7 @@ pub fn run() {
             #[cfg(mobile)]
             let _ = (window, event);
         })
-        .run(tauri::generate_context!())
+        .run(ctx)
         .expect("error while running app");
 }
 
@@ -921,13 +1302,28 @@ mod tests {
 
     #[test]
     fn fetch_disk_roundtrip_keeps_the_stamp() {
-        let disk = FetchDisk { last_fetch_ms: 1_700_000_000_000, items: vec![] };
+        let disk = FetchDisk { last_fetch_ms: 1_700_000_000_000, items: vec![], ..FetchDisk::default() };
         let s = serde_json::to_string(&disk).unwrap();
         let back: FetchDisk = serde_json::from_str(&s).unwrap();
         assert_eq!(back.last_fetch_ms, disk.last_fetch_ms);
         let partial: FetchDisk = serde_json::from_str(r#"{"last_fetch_ms":42}"#).unwrap();
         assert_eq!(partial.last_fetch_ms, 42);
         assert!(partial.items.is_empty());
+        assert!(partial.all.is_none() && partial.domestic.is_none());
+    }
+
+    #[test]
+    fn legacy_fetch_disk_becomes_the_all_scope() {
+        let legacy: FetchDisk = serde_json::from_str(r#"{"last_fetch_ms":42,"items":[]}"#).unwrap();
+        let caches = caches_from_disk(legacy);
+        assert_eq!(caches.all.last_fetch_ms, 42);
+        assert!(caches.all.ready, "예전 캐시는 이미 받아 본 전체 범위다");
+        assert!(!caches.domestic.ready);
+        assert_eq!(caches.domestic.last_fetch_ms, 0);
+        let fresh = caches_from_disk(FetchDisk::default());
+        assert!(!fresh.all.ready);
+        assert_eq!(feed::Scope::parse("domestic").as_str(), "domestic");
+        assert_eq!(feed::Scope::parse("").as_str(), "all");
     }
 
     #[test]
@@ -936,16 +1332,19 @@ mod tests {
         // 수동/시작 명령, 트레이(macOS 메뉴 막대 포함), 백그라운드 본시도, 백그라운드 재시도.
         // 검색 문자열은 이 테스트 소스에 그대로 있으면 세니까, 조각을 이어 붙인다.
         let call = ["fetch_and_apply", "(&"].concat();
-        let http = ["http_get", "(FEED_URL)"].concat();
+        let http_fn = ["fn http", "_get("].concat();
+        let http_call = ["http", "_get("].concat();
         assert_eq!(src.matches(call.as_str()).count(), 4);
-        assert_eq!(src.matches(http.as_str()).count(), 1);
-        for cause in ["Manual", "Tray", "Startup", "Background"] {
+        assert_eq!(src.matches(http_call.as_str()).count(), src.matches(http_fn.as_str()).count() + 1);
+        for cause in ["Manual", "Tray", "Startup", "Background", "Switched"] {
             assert!(src.contains(&format!("FetchCause::{cause}")), "{cause}");
         }
         let macos = include_str!("macos.rs");
         assert!(!macos.contains("http_get"));
         assert!(!macos.contains("fetch_and_apply"));
         assert!(!macos.contains("FEED_URL"));
+        assert!(src.contains("region=domestic"));
+        assert!(src.contains("show_cooldown"));
     }
 }
 

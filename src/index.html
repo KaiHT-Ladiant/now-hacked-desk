@@ -73,13 +73,23 @@
 
   <section class="subbar">
     <div class="sub-text">
-      <div class="sub-title">국내 해킹·개인정보 유출 사건 현황</div>
+      <div class="sub-title" id="sub-title">전체 지역 해킹·유출 사건</div>
       <div class="sub-status" id="status">불러오는 중…</div>
     </div>
     <button id="btn-refresh" class="refresh" title="새로고침"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></button>
   </section>
 
+  <div class="updatebar" id="updatebar" hidden>
+    <span id="update-text"></span>
+    <button type="button" id="btn-update">설치</button>
+    <button type="button" id="btn-update-later">나중에</button>
+  </div>
+
   <div class="filter-bar">
+    <nav class="filters regions" id="regions" aria-label="범위">
+      <button type="button" class="fchip on" data-region="all" aria-pressed="true">전체</button>
+      <button type="button" class="fchip" data-region="domestic" aria-pressed="false">국내</button>
+    </nav>
     <nav class="filters" id="filters" aria-label="분류"></nav>
     <div class="newbanner" id="newbanner" role="button" tabindex="0"></div>
   </div>
@@ -97,6 +107,8 @@
       <input type="checkbox" id="opt-widget" class="switch"></label>
     <label class="row"><span><b>라이트 모드</b><small>저사양 PC용 · 효과 끄기, 30건만, 15분마다 갱신</small></span>
       <input type="checkbox" id="opt-lite" class="switch"></label>
+    <div class="row"><span><b>업데이트</b><small id="update-note">데스크톱에서 새 버전을 확인합니다</small></span>
+      <button type="button" id="btn-check-update" class="ghost">확인</button></div>
     <label class="row desktop-only" id="opacity-row"><span><b>창 투명도</b><small id="opacity-note">배경만 투명해지고, 글자는 그대로입니다</small></span>
       <span class="slider-wrap">
         <input type="range" id="opt-opacity" min="60" max="100" step="1" value="100">
@@ -104,7 +116,8 @@
       </span></label>
     <div class="about">
       <div>지금 털린 곳 클라이언트 <span id="ver"></span></div>
-      <div>피드: now-hacked.com/feed.xml · <span id="poll"></span>분마다 · 최소 5분</div>
+      <div>기본은 전체 · now-hacked.com/feed.xml</div>
+      <div>국내는 feed.xml?region=domestic · <span id="poll"></span>분마다 · 최소 5분</div>
     </div>
     <div class="sheet-actions">
       <button id="btn-site" class="ghost">now-hacked.com 열기</button>

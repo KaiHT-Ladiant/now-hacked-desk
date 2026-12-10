@@ -52,7 +52,7 @@ assert.strictEqual(U.fmtRemain(61000), '1분 1초');
 assert.strictEqual(U.fmtRemain(4 * 60000 + 12000), '4분 12초');
 assert.strictEqual(U.fmtRemain(5 * 60000), '5분');
 const blocked = U.cooldownCopy(4 * 60000 + 12000);
-assert.strictEqual(blocked.notice, '아직 새로고침할 수 없습니다. 4분 12초 남았습니다.');
+assert.strictEqual(blocked.notice, '아직 새로고침할 수 없습니다. 4분 12초 남았습니다. 목록은 마지막에 받은 피드입니다.');
 assert.strictEqual(blocked.status, '4분 12초 후 새로고침 가능');
 assert.strictEqual(blocked.title, '4분 12초 후에 새로고침할 수 있습니다');
 
