@@ -34,8 +34,8 @@ jobs:
             test -s "$f"
             unzip -tq "$f"
           done
-          sha256sum now-hacked-gnome42-44.zip now-hacked-gnome45-48.zip > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          sha256sum now-hacked-gnome42-44.zip now-hacked-gnome45-48.zip > SHA256SUMS-gnome.txt
+          cat SHA256SUMS-gnome.txt
 
       - name: keep build output
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -44,7 +44,7 @@ jobs:
           path: |
             widgets/gnome-extension/release/now-hacked-gnome42-44.zip
             widgets/gnome-extension/release/now-hacked-gnome45-48.zip
-            widgets/gnome-extension/release/SHA256SUMS.txt
+            widgets/gnome-extension/release/SHA256SUMS-gnome.txt
           if-no-files-found: error
 
   release:
@@ -60,7 +60,7 @@ jobs:
           name: gnome-extension-zips
           path: dist
 
-      - name: create or update release
+      - name: attach to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -74,16 +74,5 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
           fi
-          gh release upload "$TAG" now-hacked-gnome42-44.zip now-hacked-gnome45-48.zip --clobber
-
-          # SHA256SUMS.txt 는 release.yml 의 체크섬 작업도 쓴다. 따로 덮어쓰지 않고,
-          # 릴리스에 올라간 자산 전체(앱 설치 파일 포함)를 다시 받아 체크섬을 새로 만든다.
-          rm -rf all && mkdir all
-          for i in 1 2 3 4 5; do
-            gh release download "$TAG" --dir all --clobber && break
-            sleep 10
-          done
-          rm -f all/SHA256SUMS.txt
-          ( cd all && sha256sum -- * ) > all/SHA256SUMS.txt
-          cat all/SHA256SUMS.txt
-          gh release upload "$TAG" all/SHA256SUMS.txt --clobber
+          # GNOME 전용 체크섬만 올린다. 앱 설치 파일 체크섬(SHA256SUMS.txt)은 release.yml이 관리한다.
+          gh release upload "$TAG" now-hacked-gnome42-44.zip now-hacked-gnome45-48.zip SHA256SUMS-gnome.txt --clobber
