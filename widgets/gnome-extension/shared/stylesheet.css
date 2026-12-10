@@ -1,0 +1,46 @@
+.now-hacked-badge {
+  background-color: #e53935;
+  color: #ffffff;
+  border-radius: 9px;
+  padding: 0 5px;
+  margin-left: 3px;
+  font-size: 0.8em;
+  font-weight: bold;
+}
+.now-hacked-scroll {
+  max-height: 30em;
+}
+.now-hacked-item {
+  padding: 6px 12px;
+}
+.now-hacked-col {
+  width: 25em;
+  spacing: 3px;
+}
+.now-hacked-meta {
+  spacing: 6px;
+}
+.now-hacked-chip {
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 0.8em;
+  font-weight: bold;
+}
+.now-hacked-dot {
+  color: #ff5252;
+  font-size: 0.8em;
+}
+.now-hacked-time {
+  color: rgba(200, 200, 200, 0.75);
+  font-size: 0.85em;
+}
+.now-hacked-title {
+  font-weight: normal;
+}
+.now-hacked-title-unread {
+  font-weight: bold;
+}
+.now-hacked-status {
+  font-size: 0.85em;
+  color: rgba(200, 200, 200, 0.75);
+}
