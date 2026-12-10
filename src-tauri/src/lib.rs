@@ -1,4 +1,6 @@
 mod feed;
+#[cfg(desktop)]
+mod widget;
 #[cfg(target_os = "macos")]
 mod macos;
 
@@ -40,6 +42,12 @@ struct Settings {
     /// 트레이로 내려갈 때 안내 토스트를 이미 보여 줬는지
     #[serde(default)]
     tray_hint_shown: bool,
+    /// 바탕화면 위젯을 켜 두었는지 (데스크톱만)
+    #[serde(default)]
+    widget: bool,
+    /// 위젯 창의 마지막 위치 (물리 픽셀)
+    #[serde(default)]
+    widget_pos: Option<(i32, i32)>,
 }
 
 impl Default for Settings {
@@ -50,6 +58,8 @@ impl Default for Settings {
             lite_user_set: false,
             opacity: 100,
             tray_hint_shown: false,
+            widget: false,
+            widget_pos: None,
         }
     }
 }
@@ -108,6 +118,11 @@ struct AppState {
     wake: Mutex<mpsc::Sender<()>>,
     #[cfg(desktop)]
     pin_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    #[cfg(desktop)]
+    widget_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    /// 위젯 위치 저장 디바운스용 번호
+    #[cfg(desktop)]
+    widget_pos_gen: std::sync::atomic::AtomicU64,
 }
 
 fn now_ms() -> i64 {
@@ -354,6 +369,7 @@ struct SettingsView {
     version: &'static str,
     poll_minutes: u64,
     opacity: u8,
+    widget: bool,
 }
 
 fn settings_view(app: &AppHandle) -> SettingsView {
@@ -369,6 +385,7 @@ fn settings_view(app: &AppHandle) -> SettingsView {
         version: env!("CARGO_PKG_VERSION"),
         poll_minutes: poll_interval_secs(s.lite) / 60,
         opacity: clamp_opacity(s.opacity),
+        widget: cfg!(desktop) && s.widget,
     }
 }
 
@@ -392,6 +409,88 @@ fn apply_pin(app: &AppHandle, on: bool) {
         let _ = item.set_checked(on);
     }
     emit_settings(app);
+}
+
+/// 위젯을 켜고 끈다. 설정에 남기고, 트레이 체크 표시와 설정 화면을 맞춘다.
+#[cfg(desktop)]
+fn apply_widget(app: &AppHandle, on: bool) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    let (pos, lite) = {
+        let mut s = st.settings.lock().unwrap();
+        s.widget = on;
+        save_json(&st.dir.join("settings.json"), &*s);
+        (s.widget_pos, s.lite)
+    };
+    let r = if on { widget::open(app, pos, lite).map_err(|e| e.to_string()) } else { widget::close(app); Ok(()) };
+    if r.is_err() {
+        let mut s = st.settings.lock().unwrap();
+        s.widget = false;
+        save_json(&st.dir.join("settings.json"), &*s);
+    }
+    let checked = st.settings.lock().unwrap().widget;
+    if let Some(item) = st.widget_item.lock().unwrap().as_ref() {
+        let _ = item.set_checked(checked);
+    }
+    emit_settings(app);
+    r
+}
+
+/// 위젯을 끌어 옮기면 이동 이벤트가 연달아 온다. 마지막 위치만 0.6초 뒤에 저장한다.
+#[cfg(desktop)]
+fn remember_widget_pos(app: &AppHandle, x: i32, y: i32) {
+    use std::sync::atomic::Ordering;
+    let st = app.state::<AppState>();
+    st.settings.lock().unwrap().widget_pos = Some((x, y));
+    let gen = st.widget_pos_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let a = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        let st = a.state::<AppState>();
+        if st.widget_pos_gen.load(Ordering::SeqCst) == gen {
+            let s = st.settings.lock().unwrap();
+            save_json(&st.dir.join("settings.json"), &*s);
+        }
+    });
+}
+
+#[derive(Serialize, Clone)]
+struct WidgetView {
+    items: Vec<Item>,
+    lite: bool,
+    fetched_at: i64,
+}
+
+/// 위젯 창이 읽는 목록. 본 앱이 받아 둔 것만 돌려준다. 여기서는 네트워크 요청을 하지 않는다.
+#[tauri::command]
+fn widget_items(app: AppHandle) -> WidgetView {
+    let st = app.state::<AppState>();
+    let lite = st.settings.lock().unwrap().lite;
+    #[cfg(desktop)]
+    let n = widget::item_count(lite);
+    #[cfg(mobile)]
+    let n = 5;
+    let items = st.latest.lock().unwrap().iter().take(n).cloned().collect();
+    let fetched_at = *st.last_fetch_ms.lock().unwrap();
+    WidgetView { items, lite, fetched_at }
+}
+
+#[tauri::command]
+fn set_widget(app: AppHandle, on: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    return apply_widget(&app, on);
+    #[cfg(mobile)]
+    {
+        let _ = (app, on);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn widget_open_app(app: AppHandle) {
+    #[cfg(desktop)]
+    show_window(&app);
+    #[cfg(mobile)]
+    let _ = app;
 }
 
 #[tauri::command]
@@ -422,6 +521,8 @@ fn set_lite(app: AppHandle, on: bool, user: bool) {
         save_json(&st.dir.join("settings.json"), &*s);
     }
     let _ = st.wake.lock().unwrap().send(());
+    #[cfg(desktop)]
+    widget::fit(&app, on);
     emit_settings(&app);
 }
 
@@ -456,9 +557,13 @@ fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
 async fn refresh(app: AppHandle, startup: bool) -> Payload {
     let a = app.clone();
     let cause = if startup { FetchCause::Startup } else { FetchCause::Manual };
-    tauri::async_runtime::spawn_blocking(move || fetch_and_apply(&a, cause))
+    let p = tauri::async_runtime::spawn_blocking(move || fetch_and_apply(&a, cause))
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // 창의 버튼과 시작 시 요청은 결과를 호출한 창에만 돌려준다. 위젯에는 다시 읽으라고만 알린다.
+    #[cfg(desktop)]
+    let _ = app.emit_to(widget::LABEL, "widget-refresh", ());
+    p
 }
 
 #[tauri::command]
@@ -608,7 +713,8 @@ pub fn run() {
     b.plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            is_mobile, get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app
+            is_mobile, get_settings, set_pin, set_lite, set_opacity, set_autostart, refresh, open_link, win_minimize, win_hide, quit_app,
+            widget_items, set_widget, widget_open_app
         ])
         .setup(|app| {
             #[cfg(desktop)]
@@ -632,6 +738,10 @@ pub fn run() {
                 wake: Mutex::new(tx),
                 #[cfg(desktop)]
                 pin_item: Mutex::new(None),
+                #[cfg(desktop)]
+                widget_item: Mutex::new(None),
+                #[cfg(desktop)]
+                widget_pos_gen: std::sync::atomic::AtomicU64::new(0),
             });
 
             #[cfg(mobile)]
@@ -659,9 +769,11 @@ pub fn run() {
             let m_toggle = MenuItem::with_id(app, "toggle", "보이기 / 숨기기", true, None::<&str>)?;
             let m_refresh = MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?;
             let m_pin = CheckMenuItem::with_id(app, "pin", "항상 위에", true, settings.always_on_top, None::<&str>)?;
+            let m_widget = CheckMenuItem::with_id(app, "widget", "바탕화면 위젯", true, settings.widget, None::<&str>)?;
             let m_quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&m_toggle, &m_refresh, &m_pin, &m_quit])?;
+            let menu = Menu::with_items(app, &[&m_toggle, &m_refresh, &m_pin, &m_widget, &m_quit])?;
             *app.state::<AppState>().pin_item.lock().unwrap() = Some(m_pin.clone());
+            *app.state::<AppState>().widget_item.lock().unwrap() = Some(m_widget.clone());
             let tray = TrayIconBuilder::with_id("main");
             #[cfg(target_os = "macos")]
             let tray = tray.icon_templated(tauri::include_image!("icons/menu-template.png"));
@@ -684,6 +796,10 @@ pub fn run() {
                     "pin" => {
                         let on = !app.state::<AppState>().settings.lock().unwrap().always_on_top;
                         apply_pin(app, on);
+                    }
+                    "widget" => {
+                        let on = !app.state::<AppState>().settings.lock().unwrap().widget;
+                        let _ = apply_widget(app, on);
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -711,6 +827,14 @@ pub fn run() {
                     w.show()?;
                     #[cfg(target_os = "macos")]
                     macos::request_notifications();
+                }
+            }
+
+            // 바탕화면 위젯. 자동 실행(--hidden)으로 켜져도 위젯은 바로 보인다.
+            #[cfg(desktop)]
+            if settings.widget {
+                if let Err(e) = widget::open(&handle, settings.widget_pos, settings.lite) {
+                    eprintln!("widget open failed: {e}");
                 }
             }
 
@@ -743,6 +867,19 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(desktop)]
+            if window.label() == widget::LABEL {
+                match event {
+                    WindowEvent::Moved(p) => remember_widget_pos(window.app_handle(), p.x, p.y),
+                    // Alt+F4 등으로 닫으면 위젯을 끈 것으로 본다
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = apply_widget(window.app_handle(), false);
+                    }
+                    _ => {}
+                }
+                return;
+            }
             #[cfg(desktop)]
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
@@ -809,5 +946,18 @@ mod tests {
         assert!(!macos.contains("http_get"));
         assert!(!macos.contains("fetch_and_apply"));
         assert!(!macos.contains("FEED_URL"));
+    }
+}
+
+#[cfg(all(test, desktop))]
+mod widget_tests {
+    #[test]
+    fn widget_never_fetches_and_respects_lite() {
+        let src = include_str!("widget.rs");
+        assert!(!src.contains("http_get"));
+        assert!(!src.contains("fetch_and_apply"));
+        assert!(!src.contains("FEED_URL"));
+        assert_eq!(super::widget::item_count(false), 5);
+        assert_eq!(super::widget::item_count(true), 3);
     }
 }

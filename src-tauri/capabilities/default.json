@@ -3,5 +3,22 @@
   "identifier": "default",
   "description": "main window",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-start-dragging", "notification:default", "opener:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "notification:default",
+    "opener:default",
+    "allow-is-mobile",
+    "allow-get-settings",
+    "allow-set-pin",
+    "allow-set-lite",
+    "allow-set-opacity",
+    "allow-set-autostart",
+    "allow-refresh",
+    "allow-open-link",
+    "allow-win-minimize",
+    "allow-win-hide",
+    "allow-quit-app",
+    "allow-set-widget"
+  ]
 }

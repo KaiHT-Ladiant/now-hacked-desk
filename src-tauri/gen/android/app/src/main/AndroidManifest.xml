@@ -25,6 +25,30 @@
             </intent-filter>
         </activity>
 
+        <!-- 홈 화면 위젯. 시스템이 30분마다 갱신을 요청한다. 추가 권한 없이 INTERNET 만 쓴다. -->
+        <receiver
+            android:name=".widget.FeedWidgetSmall"
+            android:label="@string/widget_label_small"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_feed_small_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.FeedWidgetMedium"
+            android:label="@string/widget_label_medium"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_feed_medium_info" />
+        </receiver>
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"

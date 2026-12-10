@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지금 털린 곳 위젯</title>
+<link rel="stylesheet" href="widget.css">
+</head>
+<body>
+<div class="w" id="w">
+  <header class="w-head" data-tauri-drag-region>
+    <span class="w-logo" aria-hidden="true"></span>
+    <span class="w-name" data-tauri-drag-region>지금 털린 곳</span>
+    <span class="w-time" id="w-time" data-tauri-drag-region></span>
+    <button class="w-btn" id="w-open" title="앱 열기" aria-label="앱 열기">
+      <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+    </button>
+    <button class="w-btn" id="w-close" title="위젯 끄기" aria-label="위젯 끄기">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <ol class="w-list" id="w-list"></ol>
+  <div class="w-empty" id="w-empty">불러오는 중…</div>
+</div>
+<script src="util.js"></script>
+<script src="widget.js"></script>
+</body>
+</html>
