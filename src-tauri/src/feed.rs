@@ -177,7 +177,49 @@ pub fn format_remain_ko(ms: i64) -> String {
 }
 
 pub fn cooldown_notice(remaining_ms: i64) -> String {
-    format!("아직 새로고침할 수 없습니다. {} 남았습니다.", format_remain_ko(remaining_ms))
+    format!(
+        "아직 새로고침할 수 없습니다. {} 남았습니다. 목록은 마지막에 받은 피드입니다.",
+        format_remain_ko(remaining_ms)
+    )
+}
+
+/// 화면의 범위. 기본은 전체(지역 필터 없음). 국내는 사이트가 제공하는 국내 RSS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    All,
+    Domestic,
+}
+
+pub const FEED_ALL: &str = "https://now-hacked.com/feed.xml";
+pub const FEED_DOMESTIC: &str = "https://now-hacked.com/feed.xml?region=domestic";
+
+impl Scope {
+    pub fn parse(s: &str) -> Self {
+        if s == "domestic" { Self::Domestic } else { Self::All }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Domestic => "domestic",
+        }
+    }
+
+    /// `bust_ms`가 있으면 CDN(max-age=600)을 지나 원본을 다시 보게 쿼리를 붙인다.
+    /// 백그라운드 폴링에는 붙이지 않는다.
+    pub fn url(self, bust_ms: Option<i64>) -> String {
+        let mut url = match self {
+            Self::All => FEED_ALL.to_string(),
+            Self::Domestic => FEED_DOMESTIC.to_string(),
+        };
+        if let Some(ms) = bust_ms {
+            let sep = if url.contains('?') { '&' } else { '?' };
+            url.push(sep);
+            url.push_str("nc=");
+            url.push_str(&ms.max(0).to_string());
+        }
+        url
+    }
 }
 
 #[cfg(test)]
@@ -283,7 +325,45 @@ mod tests {
         assert_eq!(format_remain_ko(MIN_FETCH_INTERVAL_MS), "5분");
         assert_eq!(
             cooldown_notice(4 * 60_000 + 12_000),
-            "아직 새로고침할 수 없습니다. 4분 12초 남았습니다."
+            "아직 새로고침할 수 없습니다. 4분 12초 남았습니다. 목록은 마지막에 받은 피드입니다."
         );
+    }
+
+    #[test]
+    fn parses_cached_live_feeds_when_present() {
+        for path in ["/tmp/feed.xml", "/tmp/feed-dom.xml"] {
+            let p = std::path::Path::new(path);
+            if !p.exists() {
+                continue;
+            }
+            let xml = std::fs::read_to_string(p).unwrap();
+            let items = parse_feed(&xml).expect(path);
+            assert!(items.len() >= 20, "{path}");
+            for (i, item) in items.iter().enumerate() {
+                assert!(item.id.starts_with("https://now-hacked.com/incidents/"), "{path} #{i} {}", item.id);
+                assert_eq!(item.link, item.id, "{path} #{i}");
+                assert!(item.pub_ts.is_some(), "{path} #{i} {}", item.title);
+                assert!(!item.title.is_empty() && !item.category.is_empty() && !item.description.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn scope_urls_keep_all_as_default() {
+        assert_eq!(Scope::parse("all"), Scope::All);
+        assert_eq!(Scope::parse(""), Scope::All);
+        assert_eq!(Scope::parse("nope"), Scope::All);
+        assert_eq!(Scope::parse(" domestic "), Scope::All, "공백이나 다른 값은 전체");
+        assert_eq!(Scope::parse("domestic"), Scope::Domestic);
+        assert_eq!(Scope::All.as_str(), "all");
+        assert_eq!(Scope::Domestic.as_str(), "domestic");
+        assert_eq!(Scope::All.url(None), FEED_ALL);
+        assert_eq!(Scope::Domestic.url(None), FEED_DOMESTIC);
+        assert_eq!(Scope::All.url(Some(5)), "https://now-hacked.com/feed.xml?nc=5");
+        assert_eq!(
+            Scope::Domestic.url(Some(5)),
+            "https://now-hacked.com/feed.xml?region=domestic&nc=5"
+        );
+        assert!(!Scope::All.url(None).contains("region="));
     }
 }

@@ -78,7 +78,7 @@
     return {
       remain: remain,
       status: remain + ' 후 새로고침 가능',
-      notice: '아직 새로고침할 수 없습니다. ' + remain + ' 남았습니다.',
+      notice: '아직 새로고침할 수 없습니다. ' + remain + ' 남았습니다. 목록은 마지막에 받은 피드입니다.',
       title: remain + ' 후에 새로고침할 수 있습니다',
     };
   }
