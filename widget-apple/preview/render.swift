@@ -22,6 +22,7 @@ struct Render {
             ("small", .small, CGSize(width: 170, height: 170)),
             ("medium", .medium, CGSize(width: 364, height: 170)),
             ("large", .large, CGSize(width: 364, height: 382)),
+            ("extralarge", .extraLarge, CGSize(width: 364, height: 764)),
             ("accessory", .accessory, CGSize(width: 172, height: 76)),
         ]
         for (name, fam, size) in sizes {

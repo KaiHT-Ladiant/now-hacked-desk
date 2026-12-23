@@ -56,6 +56,13 @@
 
   function capItems(items, lite) { return lite ? items.slice(0, 30) : items; }
 
+  // 위젯 목록 영역 높이에 들어가는 줄 수. 한 줄도 안 들어가면 1건은 남긴다.
+  function widgetVisibleCount(listHeight, itemHeight, total) {
+    if (!(total > 0)) return 0;
+    if (!(listHeight > 0) || !(itemHeight > 0)) return 1;
+    return Math.max(1, Math.min(total, Math.floor(listHeight / itemHeight)));
+  }
+
   function sameIds(a, b) {
     if (a.length !== b.length) return false;
     for (let i = 0; i < a.length; i++) if (a[i].id !== b[i].id) return false;
@@ -83,7 +90,7 @@
     };
   }
 
-  const api = { relTime, fmtKst, fmtKstFull, fmtKstDate, fmtClock, catKey, capItems, sameIds, fmtRemain, cooldownCopy };
+  const api = { relTime, fmtKst, fmtKstFull, fmtKstDate, fmtClock, catKey, capItems, widgetVisibleCount, sameIds, fmtRemain, cooldownCopy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Util = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -39,6 +39,10 @@ for (const i of items) assert.notStrictEqual(U.catKey(i.category), 'other', i.ca
 // 라이트 모드 캡
 assert.strictEqual(U.capItems(items, true).length, 30);
 assert.strictEqual(U.capItems(items, false).length, 50);
+assert.strictEqual(U.widgetVisibleCount(180, 60, 30), 3);
+assert.strictEqual(U.widgetVisibleCount(360, 60, 30), 6);
+assert.strictEqual(U.widgetVisibleCount(50, 60, 30), 1);
+assert.strictEqual(U.widgetVisibleCount(360, 60, 4), 4);
 assert.ok(U.sameIds(items, items.slice()) && !U.sameIds(items, items.slice(1)));
 
 // 최소 간격에 걸렸을 때 남은 시간 (Rust format_remain_ko / cooldown_notice 와 같은 문장)

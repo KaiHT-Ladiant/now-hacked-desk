@@ -125,8 +125,26 @@ body.loading .refresh { border-color: rgba(255,77,77,.6); }
 .title { font-size: 15px; font-weight: 700; line-height: 1.45; letter-spacing: -.2px; margin-bottom: 5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .desc { font-size: 13px; color: #aab0c0; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card-foot { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11px; color: var(--muted); }
-.card .open { opacity: 0; transform: translateX(-4px); transition: opacity .2s var(--ease), transform .2s var(--ease); color: var(--accent); }
-.card:hover .open, .card:focus-visible .open { opacity: 1; transform: none; }
+.card .open { opacity: 0; transform: translateX(-4px); transition: opacity .2s var(--ease), transform .2s var(--ease); color: var(--accent); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.card:hover .open, .card:focus-visible .open, .card .open:focus-visible { opacity: 1; transform: none; }
+body.mobile .card .open, html.mobile-root .card .open { opacity: 1; transform: none; }
+
+.detail { flex: 1; overflow-y: auto; padding: 8px var(--gutter) var(--gutter); }
+.detail[hidden], .list[hidden] { display: none; }
+.detail-back { margin-bottom: 14px; color: var(--muted); font-size: 12.5px; }
+.detail-back:hover { color: var(--text); }
+.detail { --accent: var(--c-other); }
+.detail[data-cat=hack] { --accent: var(--c-hack); }
+.detail[data-cat=leak] { --accent: var(--c-leak); }
+.detail[data-cat=ransom] { --accent: var(--c-ransom); }
+.detail[data-cat=phish] { --accent: var(--c-phish); }
+.detail[data-cat=ddos] { --accent: var(--c-ddos); }
+.detail-top { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
+.detail-title { font-size: 18px; font-weight: 700; line-height: 1.45; letter-spacing: -.2px; margin-bottom: 8px; }
+.detail-kst { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.detail-desc { font-size: 14px; color: #c5cad6; line-height: 1.65; white-space: pre-wrap; }
+.detail-actions { margin-top: 20px; }
+.detail-actions .ghost { padding: 8px 12px; border-radius: 9px; font-weight: 600; }
 
 /* 등장 애니메이션 (stagger) */
 .card.enter { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }

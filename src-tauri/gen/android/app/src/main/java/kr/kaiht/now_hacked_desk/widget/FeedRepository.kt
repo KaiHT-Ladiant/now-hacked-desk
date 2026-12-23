@@ -25,7 +25,7 @@ object FeedRepository {
     private const val KEY_ITEMS = "items"
     private const val KEY_FETCHED = "fetched_at"
     private const val MAX_BYTES = 2 * 1024 * 1024
-    private const val KEEP = 6
+    private const val KEEP = 12
     /** 본 앱과 같은 최소 간격 5분. 위젯을 여러 개 놓거나 연달아 눌러도 그 안에서는 다시 받지 않는다. */
     const val MIN_INTERVAL_MS = 5 * 60 * 1000L
 

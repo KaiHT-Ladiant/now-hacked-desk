@@ -6,12 +6,28 @@ use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuild
 pub const LABEL: &str = "widget";
 const WIDTH: f64 = 300.0;
 const HEIGHT: f64 = 392.0;
-const HEIGHT_LITE: f64 = 256.0;
+const MIN_WIDTH: f64 = 240.0;
+const MIN_HEIGHT: f64 = 180.0;
 const MARGIN: f64 = 24.0;
+/// 위젯 창에 넘기는 최대 건수. 실제로 보여 줄 줄 수는 창 높이에 맞춰 화면에서 고른다.
+pub const MAX_ITEMS: usize = 30;
 
-/// 일반 모드 5건, 라이트 모드 3건
-pub fn item_count(lite: bool) -> usize {
-    if lite { 3 } else { 5 }
+/// 위젯이 읽을 수 있는 최대 건수. 라이트 모드여도 창 크기에 맞춘다.
+pub fn item_count(_lite: bool) -> usize {
+    MAX_ITEMS
+}
+
+/// 목록 영역 높이와 한 줄 높이로 보여 줄 건수를 고른다. 최소 1건, 최대 MAX_ITEMS.
+#[cfg(test)]
+pub fn items_for_height(list_height: f64, item_height: f64, total: usize) -> usize {
+    if total == 0 {
+        return 0;
+    }
+    if !(list_height > 0.0) || !(item_height > 0.0) {
+        return 1.min(total);
+    }
+    let n = (list_height / item_height).floor() as usize;
+    n.clamp(1, MAX_ITEMS).min(total)
 }
 
 /// 저장된 좌표가 지금 연결된 모니터 안에 있는지. 모니터를 뺐으면 기본 위치로 돌린다.
@@ -34,26 +50,31 @@ fn default_position(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
     Some(PhysicalPosition::new(x, y))
 }
 
-fn height(lite: bool) -> f64 {
-    if lite { HEIGHT_LITE } else { HEIGHT }
-}
-
-/// 라이트 모드는 3건이라 창 높이를 줄인다.
-pub fn fit(app: &AppHandle, lite: bool) {
-    if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.set_size(tauri::LogicalSize::new(WIDTH, height(lite)));
+fn clamp_size(size: Option<(f64, f64)>) -> (f64, f64) {
+    match size {
+        Some((w, h)) if w.is_finite() && h.is_finite() => (w.max(MIN_WIDTH), h.max(MIN_HEIGHT)),
+        _ => (WIDTH, HEIGHT),
     }
 }
 
-pub fn open(app: &AppHandle, saved: Option<(i32, i32)>, lite: bool) -> tauri::Result<()> {
+/// 라이트 모드에서도 창 크기는 사용자가 정한 값을 유지한다. 줄 수는 화면에서 높이에 맞춘다.
+pub fn fit(app: &AppHandle, _lite: bool) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.set_min_size(Some(tauri::LogicalSize::new(MIN_WIDTH, MIN_HEIGHT)));
+    }
+}
+
+pub fn open(app: &AppHandle, saved: Option<(i32, i32)>, saved_size: Option<(f64, f64)>) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window(LABEL) {
         w.show()?;
         return Ok(());
     }
+    let (width, height) = clamp_size(saved_size);
     let b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("widget.html".into()))
         .title("지금 털린 곳 위젯")
-        .inner_size(WIDTH, height(lite))
-        .resizable(false)
+        .inner_size(width, height)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .resizable(true)
         .maximizable(false)
         .minimizable(false)
         .decorations(false)

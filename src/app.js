@@ -13,6 +13,7 @@
     items: [], newIds: new Set(), filter: '전체', region: 'all', lite: false,
     settings: null, fetchedAt: null, error: null, loading: false, first: true,
     cooldownUntil: 0, showCooldown: false, fetchSeq: 0,
+    detailId: null, listScroll: 0,
   };
   const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -27,7 +28,7 @@
   function card(item, idx, animate) {
     const c = el('article', 'card');
     c.tabIndex = 0;
-    c.setAttribute('role', 'link');
+    c.setAttribute('role', 'button');
     c.dataset.id = item.id;
     c.dataset.cat = U.catKey(item.category);
     if (animate) { c.classList.add('enter'); c.style.setProperty('--i', Math.min(idx, 12)); }
@@ -47,14 +48,66 @@
     c.appendChild(el('p', 'desc', item.description));
     const foot = el('div', 'card-foot');
     foot.appendChild(el('span', 'kst', U.fmtKst(item.pub_ts)));
-    foot.appendChild(el('span', 'open', '자세히 보기 ↗'));
+    const openBtn = el('button', 'open', '원문 열기 ↗');
+    openBtn.type = 'button';
+    foot.appendChild(openBtn);
     c.appendChild(foot);
 
-    const open = () => { clearNew(c); if (item.link) invoke('open_link', { url: item.link }).catch(() => {}); };
-    c.addEventListener('click', open);
-    c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    const openExternal = (e) => {
+      if (e) e.stopPropagation();
+      clearNew(c);
+      if (item.link) invoke('open_link', { url: item.link }).catch(() => {});
+    };
+    const show = () => { clearNew(c); openDetail(item); };
+    openBtn.addEventListener('click', openExternal);
+    c.addEventListener('click', show);
+    c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(); } });
     c.addEventListener('mouseenter', () => clearNew(c));
     return c;
+  }
+
+  function findItem(id) {
+    return state.items.find((i) => i.id === id) || null;
+  }
+
+  function paintDetail(item) {
+    const chip = $('detail-chip');
+    chip.textContent = item.category || '기타';
+    $('detail').dataset.cat = U.catKey(item.category);
+    const t = $('detail-time');
+    t.textContent = U.relTime(Date.now(), item.pub_ts);
+    t.dataset.ts = item.pub_ts == null ? '' : String(item.pub_ts);
+    t.title = U.fmtKstFull(item.pub_ts);
+    $('detail-title').textContent = item.title || '';
+    $('detail-kst').textContent = U.fmtKstFull(item.pub_ts);
+    $('detail-desc').textContent = item.description || '요약이 없습니다';
+    $('detail-open').disabled = !item.link;
+  }
+
+  function openDetail(item) {
+    if (!item) return;
+    state.listScroll = $('list').scrollTop;
+    state.detailId = item.id;
+    state.newIds.delete(item.id);
+    paintDetail(item);
+    $('list').hidden = true;
+    $('detail').hidden = false;
+    $('detail-back').focus();
+  }
+
+  function closeDetail() {
+    if (!state.detailId) return;
+    state.detailId = null;
+    $('detail').hidden = true;
+    $('list').hidden = false;
+    $('list').scrollTop = state.listScroll || 0;
+  }
+
+  function refreshDetail() {
+    if (!state.detailId) return;
+    const item = findItem(state.detailId);
+    if (!item) { closeDetail(); return; }
+    paintDetail(item);
   }
 
   function clearNew(c) {
@@ -79,7 +132,7 @@
       b.dataset.cat = name === '전체' ? 'all' : U.catKey(name);
       b.appendChild(document.createTextNode(name));
       b.appendChild(el('span', 'n', String(n)));
-      b.addEventListener('click', () => { state.filter = name; renderFilters(); renderList('all'); $('list').scrollTop = 0; });
+      b.addEventListener('click', () => { closeDetail(); state.filter = name; renderFilters(); renderList('all'); $('list').scrollTop = 0; });
       box.appendChild(b);
     };
     mk('전체', items.length);
@@ -102,6 +155,7 @@
       frag.appendChild(card(it, mode === 'new' ? 0 : i, animate));
     });
     list.appendChild(frag);
+    refreshDetail();
   }
 
   function updateTimes() {
@@ -109,6 +163,8 @@
     document.querySelectorAll('time.time').forEach((t) => {
       if (t.dataset.ts) t.textContent = U.relTime(now, Number(t.dataset.ts));
     });
+    const dt = $('detail-time');
+    if (dt && dt.dataset.ts) dt.textContent = U.relTime(now, Number(dt.dataset.ts));
   }
 
   function cooldownLeft() {
@@ -262,6 +318,7 @@
     const startup = !!opts.startup;
     const switched = !!opts.switched;
     if (switched) {
+      closeDetail();
       paintRegion(opts.region);
       state.filter = '전체';
     }
@@ -356,7 +413,10 @@
     if (!bar) return;
     if (u.available) {
       const notes = u.notes ? ' ' + u.notes : '';
-      $('update-text').textContent = '새 버전 ' + u.version + '이 있습니다.' + notes;
+      $('update-text').textContent = u.configured
+        ? ('새 버전 ' + u.version + '이 있습니다.' + notes)
+        : (u.message || ('새 버전 ' + u.version + '이 있습니다. 릴리스 페이지에서 받을 수 있습니다.'));
+      $('btn-update').textContent = u.configured ? '설치' : '릴리스 페이지 열기';
       bar.hidden = false;
     } else {
       bar.hidden = true;
@@ -370,8 +430,12 @@
   });
   bind('btn-update', 'click', () => {
     if (updateInstalling) return;
-    updateInstalling = true;
     const btn = $('btn-update');
+    if (btn && btn.textContent !== '설치') {
+      invoke('open_link', { url: 'https://github.com/KaiHT-Ladiant/now-hacked-desk/releases/latest' }).catch(() => {});
+      return;
+    }
+    updateInstalling = true;
     if (btn) btn.disabled = true;
     $('update-text').textContent = '설치가 끝나면 앱이 다시 켜집니다…';
     invoke('install_update').catch((e) => {
@@ -408,7 +472,16 @@
   $('btn-quit').addEventListener('click', () => invoke('quit_app'));
   $('newbanner').addEventListener('click', () => { $('list').scrollTo({ top: 0, behavior: state.lite ? 'auto' : 'smooth' }); });
   $('list').addEventListener('scroll', showBanner, { passive: true });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(false); });
+  bind('detail-back', 'click', closeDetail);
+  bind('detail-open', 'click', () => {
+    const item = findItem(state.detailId);
+    if (item && item.link) invoke('open_link', { url: item.link }).catch(() => {});
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (state.detailId) closeDetail();
+    else setSheet(false);
+  });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   // 피드 내용이 어떤 경로로든 웹뷰를 이동시키지 못하도록
   document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a'); if (a) e.preventDefault(); });

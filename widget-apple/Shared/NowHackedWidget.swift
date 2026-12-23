@@ -42,6 +42,9 @@ struct NHEntryView: View {
         if family == .systemSmall { return .small }
         if family == .systemMedium { return .medium }
         if family == .systemLarge { return .large }
+        if #available(iOS 15.0, macOS 14.0, *) {
+            if family == .systemExtraLarge { return .extraLarge }
+        }
         return .accessory
     }
 
@@ -85,8 +88,14 @@ enum NHFamilies {
     static var all: [WidgetFamily] {
         var f: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
         #if os(iOS)
+        f.append(.systemExtraLarge)
         if #available(iOS 16.0, *) {
             f.append(.accessoryRectangular)
+        }
+        #endif
+        #if os(macOS)
+        if #available(macOS 14.0, *) {
+            f.append(.systemExtraLarge)
         }
         #endif
         return f

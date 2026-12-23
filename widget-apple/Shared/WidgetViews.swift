@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 위젯 크기. WidgetKit 의 WidgetFamily 를 직접 쓰지 않아서 미리보기 렌더러에서도 그대로 쓴다.
-enum NHFamily { case small, medium, large, accessory }
+enum NHFamily { case small, medium, large, extraLarge, accessory }
 
 enum NHStyle {
     static let bg = Color(red: 12 / 255, green: 14 / 255, blue: 19 / 255)
@@ -99,33 +99,49 @@ struct NHWidgetView: View {
     /// 각 줄을 감쌀 링크. 위젯에서는 Link, 미리보기에서는 그냥 둔다.
     var wrap: (FeedItem, AnyView) -> AnyView = { _, v in v }
 
-    private var count: Int {
-        switch family {
-        case .small: return 2
-        case .medium: return 3
-        case .large: return 6
-        case .accessory: return 1
+    /// 위젯 높이에 들어가는 줄 수. 작은 위젯은 최대 2건으로 읽기 쉽게 둔다.
+    static func fitCount(family: NHFamily, height: CGFloat) -> Int {
+        if family == .accessory { return 1 }
+        if height < 40 {
+            switch family {
+            case .small: return 2
+            case .medium: return 3
+            case .large: return 6
+            case .extraLarge: return 10
+            case .accessory: return 1
+            }
         }
+        let header: CGFloat = family == .small ? 18 : 24
+        let twoLine = family != .medium
+        let row: CGFloat = twoLine ? 54 : 40
+        let spacing: CGFloat = (family == .large || family == .extraLarge) ? 9 : 6
+        let n = Int(((height - header) + spacing) / (row + spacing))
+        let maxN = family == .small ? 2 : 20
+        let minN = family == .small ? 1 : 2
+        return min(maxN, max(minN, n))
     }
 
     var body: some View {
         if family == .accessory {
             accessory
         } else {
-            VStack(alignment: .leading, spacing: family == .large ? 9 : 6) {
-                header
-                if items.isEmpty {
-                    Text("아직 받아 온 사건이 없습니다")
-                        .font(.system(size: 11))
-                        .foregroundColor(NHStyle.muted)
-                } else {
-                    ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
-                        wrap(item, AnyView(NHRow(item: item, now: now, titleLines: family == .medium ? 1 : 2)))
+            GeometryReader { geo in
+                let count = NHWidgetView.fitCount(family: family, height: geo.size.height)
+                VStack(alignment: .leading, spacing: (family == .large || family == .extraLarge) ? 9 : 6) {
+                    header
+                    if items.isEmpty {
+                        Text("아직 받아 온 사건이 없습니다")
+                            .font(.system(size: 11))
+                            .foregroundColor(NHStyle.muted)
+                    } else {
+                        ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
+                            wrap(item, AnyView(NHRow(item: item, now: now, titleLines: family == .medium ? 1 : 2)))
+                        }
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 

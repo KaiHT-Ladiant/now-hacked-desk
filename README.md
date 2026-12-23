@@ -2,7 +2,7 @@
 
 [now-hacked.com](https://now-hacked.com/)의 RSS 피드([feed.xml](https://now-hacked.com/feed.xml))를 받아 보여주는 데스크톱 클라이언트입니다. 비공식 프로그램이고, 사이트 운영자와는 관련이 없습니다.
 
-Windows, Linux, macOS(universal DMG), Android APK, iOS IPA를 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 받을 수 있습니다.
+Windows(x64·ARM64), Linux(amd64·ARM64), macOS(universal DMG), Android APK, iOS IPA를 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 받을 수 있습니다.
 
 ![실행 화면](docs/screenshot.png)
 
@@ -19,7 +19,7 @@ Windows, Linux, macOS(universal DMG), Android APK, iOS IPA를 [Releases](https:/
 - 범위는 전체(기본)와 국내입니다. 전체는 `feed.xml`이고, 국내는 `feed.xml?region=domestic`입니다. 분류 칩은 그 목록 안에서 다시 거릅니다. 메인 사이트의 기본 필터는 국내일 수 있지만, 이 앱의 기본은 전체입니다.
 - 피드는 5분마다 받아 옵니다. 새로고침 버튼과 트레이의 ‘지금 새로고침’도 그 범위의 마지막 요청 이후 5분이 지나야 동작하고, 그 전이면 남은 시간과 마지막 갱신 시각을 알려 줍니다. 시작하거나 범위를 바꿀 때 간격 안이면 경고 대신 받아 둔 목록을 보여 줍니다.
 - 이미 본 글은 기기의 `seen.json`에 남겨 둡니다. 새 글이 뜨면(창이 앞에 있지 않을 때) 토스트 알림이 갑니다. 글 식별은 피드의 `guid`를 쓰고, 없으면 `link`를 씁니다.
-- 카드에는 제목, 요약, 분류, 상대 시간이 들어 있습니다. `pubDate`는 GMT라서 화면에는 한국 시간으로 바꿉니다. 분류(해킹·침해, 개인정보 유출, 랜섬웨어 등)마다 색이 다른 칩이 붙고, 위쪽에서 분류별로 걸러 볼 수 있습니다. 카드를 누르면 해당 글을 기본 브라우저로 엽니다.
+- 카드에는 제목, 요약, 분류, 상대 시간이 들어 있습니다. `pubDate`는 GMT라서 화면에는 한국 시간으로 바꿉니다. 분류(해킹·침해, 개인정보 유출, 랜섬웨어 등)마다 색이 다른 칩이 붙고, 위쪽에서 분류별로 걸러 볼 수 있습니다. 카드를 누르면 앱 안에서 피드 요약을 보여 주고, 원문 열기 버튼으로 해당 글을 기본 브라우저에서 엽니다. 요약 화면의 ‘목록으로’로 돌아갑니다.
 - 설정에서 항상 위에 두기, 로그인 시 자동 실행(트레이에 숨긴 채로 시작), 바탕화면 위젯, 창 투명도(60%~100%, 기본 100%), 라이트 모드를 켤 수 있습니다. 투명도는 배경만 바뀌고 글자는 그대로입니다.
 - 라이트 모드는 블러, 그림자, 전환 애니메이션을 끄고 목록을 30건으로 줄이며, 주기는 15분으로 바꿉니다. 투명도는 쓰지 않습니다. 시스템에서 움직임 줄이기(`prefers-reduced-motion`)가 켜져 있으면 직접 정하기 전까지 라이트 모드가 자동으로 켜집니다.
 
@@ -29,13 +29,13 @@ Windows, Linux, macOS(universal DMG), Android APK, iOS IPA를 [Releases](https:/
 
 | 플랫폼 | 방식 | 크기 | 갱신 |
 | --- | --- | --- | --- |
-| Windows | 앱 안의 바탕화면 위젯 | 5건(라이트 모드 3건) | 앱이 받을 때마다 |
-| Linux | 앱 안의 바탕화면 위젯 | 5건(라이트 모드 3건) | 앱이 받을 때마다 |
-| macOS | 알림 센터 위젯(WidgetKit), 안 되면 바탕화면 위젯 | 작게 2건, 보통 3건, 크게 6건 | 30분마다 |
-| Android | 홈 화면 위젯 | 작게 2건, 보통 3건 | 30분마다, 새로고침 버튼 |
-| iOS | 홈 화면, 잠금 화면 위젯(WidgetKit) | 작게 2건, 보통 3건, 크게 6건, 잠금 화면 1건 | 30분마다 |
+| Windows | 앱 안의 바탕화면 위젯 | 창 높이에 들어가는 만큼 | 앱이 받을 때마다 |
+| Linux | 앱 안의 바탕화면 위젯 | 창 높이에 들어가는 만큼 | 앱이 받을 때마다 |
+| macOS | 알림 센터 위젯(WidgetKit), 안 되면 바탕화면 위젯 | 위젯 높이에 들어가는 만큼(작게는 최대 2건, 잠금 화면 1건) | 30분마다 |
+| Android | 홈 화면 위젯 | 위젯 높이에 들어가는 만큼 | 30분마다, 새로고침 버튼 |
+| iOS | 홈 화면, 잠금 화면 위젯(WidgetKit) | 위젯 높이에 들어가는 만큼(작게는 최대 2건, 잠금 화면 1건) | 30분마다 |
 
-바탕화면 위젯은 설정의 "바탕화면 위젯"이나 트레이 메뉴에서 켭니다. 테두리 없는 작은 창이 다른 창 아래쪽에 붙고, 작업 표시줄에는 나오지 않습니다. 머리 부분을 끌어서 옮기면 위치를 기억하고, 로그인 시 자동 실행을 켜 두었다면 다음 로그인 때 위젯도 같이 뜹니다. 사건을 누르면 브라우저로 열고, 오른쪽 위 버튼으로 앱을 열거나 위젯을 끕니다. 위젯은 피드를 따로 받지 않고 앱이 받아 둔 목록을 그대로 씁니다. 라이트 모드에서는 애니메이션과 반투명 배경 없이 3건만 보여 줍니다.
+바탕화면 위젯은 설정의 "바탕화면 위젯"이나 트레이 메뉴에서 켭니다. 테두리 없는 작은 창이 다른 창 아래쪽에 붙고, 작업 표시줄에는 나오지 않습니다. 머리 부분을 끌어서 옮기면 위치를 기억하고, 오른쪽 아래를 끌어 크기를 바꾸면 들어가는 줄 수가 늘어납니다. 로그인 시 자동 실행을 켜 두었다면 다음 로그인 때 위젯도 같이 뜹니다. 사건을 누르면 브라우저로 열고, 오른쪽 위 버튼으로 앱을 열거나 위젯을 끕니다. 위젯은 피드를 따로 받지 않고 앱이 받아 둔 목록을 그대로 씁니다. 라이트 모드에서는 애니메이션과 반투명 배경을 끕니다.
 
 Windows 11의 위젯 보드는 쓰지 않았습니다. 보드에 올리려면 MSIX 패키지와 Windows App SDK의 위젯 공급자, Adaptive Cards 템플릿이 필요하고, 패키지에 서명해야 설치됩니다. 지금 배포하는 서명 없는 NSIS 설치 파일과는 맞지 않아서 바탕화면 위젯으로 대신했습니다. Linux도 같은 바탕화면 위젯을 씁니다. GNOME Shell 확장은 따로 만들고 있습니다.
 
@@ -49,13 +49,13 @@ iOS 위젯은 IPA 안의 위젯 확장(`PlugIns/NowHackedWidget.appex`)입니다
 
 ## 설치
 
-Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 `now-hacked-desk_1.3.0_x64-setup.exe`를 받아 실행하면 됩니다. 현재 사용자 폴더에 설치되고, 시작 메뉴 바로가기가 생깁니다. 바탕화면 바로가기는 설치가 끝날 때 선택할 수 있습니다.
+Windows는 [Releases](https://github.com/KaiHT-Ladiant/now-hacked-desk/releases)에서 PC에 맞는 설치 파일을 받아 실행하면 됩니다. 일반 PC는 `now-hacked-desk_1.3.0_x64-setup.exe`, ARM PC는 `now-hacked-desk_1.3.0_arm64-setup.exe`입니다. 현재 사용자 폴더에 설치되고, 시작 메뉴 바로가기가 생깁니다. 바탕화면 바로가기는 설치가 끝날 때 선택할 수 있습니다.
 
 설치 파일에 코드 서명이 없어서 SmartScreen 경고가 뜰 수 있습니다. "추가 정보"를 누른 다음 "실행"을 고르면 됩니다.
 
 이 프로그램은 WebView2를 씁니다. Windows 10/11에는 대부분 이미 들어 있고, 없으면 설치 과정에서 받습니다.
 
-Linux는 같은 릴리스의 `now-hacked-desk_1.3.0_amd64.deb`를 쓰면 됩니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
+Linux는 같은 릴리스의 `.deb`를 쓰면 됩니다. amd64는 `now-hacked-desk_1.3.0_amd64.deb`, ARM64는 `now-hacked-desk_1.3.0_arm64.deb`입니다. Ubuntu 22.04 이상(glibc 2.34+)이 필요하고, `libwebkit2gtk-4.1-0` 같은 의존 패키지를 같이 받습니다. AppImage도 빌드할 수 있지만 용량이 크고 비교적 최신 배포판에서만 돌아갑니다. 테스트용으로는 `.deb`를 권합니다.
 
 macOS는 같은 릴리스의 `now-hacked-desk_1.3.0_universal.dmg`를 씁니다. 서명과 공증이 없습니다. 처음 열 때는 Finder에서 앱을 우클릭하고 ‘열기’를 고르거나, 터미널에서 `xattr -dr com.apple.quarantine "/Applications/지금 털린 곳.app"` 를 실행하세요.
 
@@ -117,11 +117,11 @@ Android 위젯은 앱이 원래 쓰던 INTERNET 권한만 씁니다. iOS와 macO
 
 데스크톱(Windows NSIS, Linux .deb, macOS)만 해당합니다. 모바일 설치본은 자동 업데이트를 쓰지 않습니다. 라이트 모드와 트레이 동작은 그대로입니다.
 
-앱은 시작할 때와 트레이의 ‘업데이트 확인’, 설정의 확인 버튼에서 아래 주소를 봅니다.
+앱은 시작할 때와 트레이의 ‘업데이트 확인’, 설정의 확인 버튼에서 새 버전을 확인합니다. 서명 공개키가 들어 있는 빌드는 아래 주소를 봅니다.
 
 `https://github.com/KaiHT-Ladiant/now-hacked-desk/releases/latest/download/latest.json`
 
-`latest.json`에는 버전, 플랫폼별 설치 파일 주소, 서명(`signature`)이 들어 있습니다. Tauri 업데이터는 서명을 끄지 못합니다. `src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`가 비어 있으면 플러그인을 켜지 않고, 확인을 누르면 공개키가 필요하다는 안내만 나옵니다. 새 버전이 있으면 창 위쪽에 설치 버튼이 뜨고, 설치가 끝나면 앱이 다시 켜집니다. Windows 설치는 `passive`(진행 막대만, 현재 사용자 설치)입니다.
+`latest.json`에는 버전, 플랫폼별 설치 파일 주소, 서명(`signature`)이 들어 있습니다. Tauri 업데이터는 서명을 끄지 못합니다. 공개키가 비어 있으면 자동 설치는 켜지 않고, GitHub 최신 릴리스를 확인해 새 버전이 있는지 알려 줍니다. 새 버전이 있으면 창 위쪽에서 릴리스 페이지(`https://github.com/KaiHT-Ladiant/now-hacked-desk/releases/latest`)를 열 수 있습니다. 공개키가 있는 빌드에서 새 버전이 있으면 창 위쪽에 설치 버튼이 뜨고, 설치가 끝나면 앱이 다시 켜집니다. Windows 설치는 `passive`(진행 막대만, 현재 사용자 설치)입니다.
 
 서명 키는 저장소에 넣지 않습니다. 만드는 방법은 아래와 같습니다.
 
@@ -131,7 +131,7 @@ npm run tauri signer generate -- -w ~/.tauri/now-hacked-desk.key
 
 나온 공개키 한 줄을 `plugins.updater.pubkey`에 넣습니다. 비공개 키는 GitHub Actions 비밀 `TAURI_SIGNING_PRIVATE_KEY`에, 암호를 썼다면 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`에 넣습니다. 두 값이 있고 공개키도 있으면 릴리스 빌드가 설치 파일 옆에 `.sig`를 만들고, 릴리스에 `latest.json`을 올립니다. 공개키가 없으면 지금처럼 서명 없는 설치 파일만 나옵니다.
 
-macOS는 위젯을 앱에 넣은 뒤 `.app.tar.gz`를 만들어 서명합니다. DMG만으로는 업데이트가 되지 않습니다. `latest.json` 키는 설치 종류마다 다릅니다. Windows NSIS는 `windows-x86_64-nsis`(없으면 `windows-x86_64`), Linux `.deb`는 `linux-x86_64-deb`, macOS 앱은 `darwin-aarch64-app`과 `darwin-x86_64-app`입니다. 유니버설 빌드는 두 macOS 키가 같은 tar.gz를 가리킵니다.
+macOS는 위젯을 앱에 넣은 뒤 `.app.tar.gz`를 만들어 서명합니다. DMG만으로는 업데이트가 되지 않습니다. `latest.json` 키는 설치 종류마다 다릅니다. Windows NSIS는 `windows-x86_64-nsis`(없으면 `windows-x86_64`)와 `windows-aarch64-nsis`(없으면 `windows-aarch64`), Linux `.deb`는 `linux-x86_64-deb`와 `linux-aarch64-deb`, macOS 앱은 `darwin-aarch64-app`과 `darwin-x86_64-app`입니다. 유니버설 빌드는 두 macOS 키가 같은 tar.gz를 가리킵니다.
 
 ## 알려진 제한
 

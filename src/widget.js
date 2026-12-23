@@ -15,6 +15,17 @@
     return e;
   }
 
+  function fitVisible() {
+    const list = $('w-list');
+    const rows = Array.from(list.children);
+    rows.forEach((li) => { li.hidden = false; });
+    if (!rows.length) return;
+    const avail = list.clientHeight;
+    const h = rows[0].getBoundingClientRect().height;
+    const n = U.widgetVisibleCount(avail, h, rows.length);
+    rows.forEach((li, i) => { li.hidden = i >= n; });
+  }
+
   function render() {
     const list = $('w-list');
     const now = Date.now();
@@ -42,6 +53,8 @@
     empty.hidden = state.items.length > 0;
     list.hidden = state.items.length === 0;
     $('w-time').textContent = state.fetchedAt ? U.fmtClock(state.fetchedAt) + ' KST' : '';
+    fitVisible();
+    requestAnimationFrame(fitVisible);
   }
 
   function apply(v) {
@@ -58,10 +71,19 @@
 
   $('w-open').addEventListener('click', () => invoke('widget_open_app').catch(() => {}));
   $('w-close').addEventListener('click', () => invoke('set_widget', { on: false }).catch(() => {}));
+  const grip = document.querySelector('.w-resize');
+  if (grip) {
+    grip.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const win = T.window && T.window.getCurrentWindow && T.window.getCurrentWindow();
+      if (win && win.startResizeDragging) win.startResizeDragging('SouthEast').catch(() => {});
+    });
+  }
   // 본 앱이 피드를 새로 받거나 설정을 바꾸면 다시 읽는다
   listen('feed', reload);
   listen('widget-refresh', reload);
   listen('settings', reload);
+  window.addEventListener('resize', fitVisible);
   // 상대 시간만 1분마다 다시 그린다. 네트워크 요청은 없다.
   setInterval(render, 60 * 1000);
   reload();

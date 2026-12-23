@@ -4,8 +4,8 @@
     <string name="widget_title">지금 털린 곳</string>
     <string name="widget_refresh">새로고침</string>
     <string name="widget_empty">아직 받아 온 사건이 없습니다</string>
-    <string name="widget_desc_small">최근 사건 2건</string>
-    <string name="widget_desc_medium">최근 사건 3건</string>
+    <string name="widget_desc_small">위젯 크기에 맞춰 최근 사건을 보여 줍니다</string>
+    <string name="widget_desc_medium">위젯 크기에 맞춰 최근 사건을 보여 줍니다</string>
     <string name="widget_label_small">지금 털린 곳 · 작게</string>
     <string name="widget_label_medium">지금 털린 곳 · 보통</string>
 </resources>

@@ -8,6 +8,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
     "allow-widget-items",
     "allow-widget-open-app",
     "allow-set-widget",

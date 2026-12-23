@@ -12,7 +12,7 @@ struct FeedItem: Codable, Hashable {
 /// 앱 그룹이나 공유 컨테이너는 쓰지 않는다. 네트워크는 fetch 한 곳에서만 나간다.
 enum FeedStore {
     static let feedURL = URL(string: "https://now-hacked.com/feed.xml")!
-    static let keep = 6
+    static let keep = 20
     static let maxBytes = 2 * 1024 * 1024
     /// 본 앱과 같은 최소 간격
     static let minInterval: TimeInterval = 5 * 60

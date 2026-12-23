@@ -49,6 +49,9 @@ struct Settings {
     /// 위젯 창의 마지막 위치 (물리 픽셀)
     #[serde(default)]
     widget_pos: Option<(i32, i32)>,
+    /// 위젯 창의 마지막 크기 (논리 픽셀). 없으면 기본 크기.
+    #[serde(default)]
+    widget_size: Option<(f64, f64)>,
     /// "all" (기본, feed.xml) 또는 "domestic" (feed.xml?region=domestic)
     #[serde(default = "default_region")]
     region: String,
@@ -68,6 +71,7 @@ impl Default for Settings {
             tray_hint_shown: false,
             widget: false,
             widget_pos: None,
+            widget_size: None,
             region: default_region(),
         }
     }
@@ -748,13 +752,13 @@ fn apply_pin(app: &AppHandle, on: bool) {
 #[cfg(desktop)]
 fn apply_widget(app: &AppHandle, on: bool) -> Result<(), String> {
     let st = app.state::<AppState>();
-    let (pos, lite) = {
+    let (pos, size) = {
         let mut s = st.settings.lock().unwrap();
         s.widget = on;
         save_json(&st.dir.join("settings.json"), &*s);
-        (s.widget_pos, s.lite)
+        (s.widget_pos, s.widget_size)
     };
-    let r = if on { widget::open(app, pos, lite).map_err(|e| e.to_string()) } else { widget::close(app); Ok(()) };
+    let r = if on { widget::open(app, pos, size).map_err(|e| e.to_string()) } else { widget::close(app); Ok(()) };
     if r.is_err() {
         let mut s = st.settings.lock().unwrap();
         s.widget = false;
@@ -768,12 +772,11 @@ fn apply_widget(app: &AppHandle, on: bool) -> Result<(), String> {
     r
 }
 
-/// 위젯을 끌어 옮기면 이동 이벤트가 연달아 온다. 마지막 위치만 0.6초 뒤에 저장한다.
+/// 위젯을 끌어 옮기거나 크기를 바꾸면 이벤트가 연달아 온다. 마지막 값만 0.6초 뒤에 저장한다.
 #[cfg(desktop)]
-fn remember_widget_pos(app: &AppHandle, x: i32, y: i32) {
+fn remember_widget_geom(app: &AppHandle) {
     use std::sync::atomic::Ordering;
     let st = app.state::<AppState>();
-    st.settings.lock().unwrap().widget_pos = Some((x, y));
     let gen = st.widget_pos_gen.fetch_add(1, Ordering::SeqCst) + 1;
     let a = app.clone();
     std::thread::spawn(move || {
@@ -784,6 +787,20 @@ fn remember_widget_pos(app: &AppHandle, x: i32, y: i32) {
             save_json(&st.dir.join("settings.json"), &*s);
         }
     });
+}
+
+#[cfg(desktop)]
+fn remember_widget_pos(app: &AppHandle, x: i32, y: i32) {
+    app.state::<AppState>().settings.lock().unwrap().widget_pos = Some((x, y));
+    remember_widget_geom(app);
+}
+
+#[cfg(desktop)]
+fn remember_widget_size(app: &AppHandle, width: f64, height: f64) {
+    if width.is_finite() && height.is_finite() && width >= 1.0 && height >= 1.0 {
+        app.state::<AppState>().settings.lock().unwrap().widget_size = Some((width, height));
+        remember_widget_geom(app);
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -801,7 +818,7 @@ fn widget_items(app: AppHandle) -> WidgetView {
     #[cfg(desktop)]
     let n = widget::item_count(lite);
     #[cfg(mobile)]
-    let n = 5;
+    let n = 30;
     let scope = feed::Scope::parse(&st.settings.lock().unwrap().region);
     let caches = st.caches.lock().unwrap();
     let slot = caches.get(scope);
@@ -951,7 +968,18 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn open_link(app: AppHandle, url: String) -> Result<(), String> {
-    if !feed::is_openable(&url) {
+    let allowed = feed::is_openable(&url)
+        || {
+            #[cfg(desktop)]
+            {
+                url == update::RELEASES_PAGE
+            }
+            #[cfg(not(desktop))]
+            {
+                false
+            }
+        };
+    if !allowed {
         return Err("허용되지 않는 링크".into());
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
@@ -1243,14 +1271,14 @@ pub fn run() {
             // 바탕화면 위젯. 자동 실행(--hidden)으로 켜져도 위젯은 바로 보인다.
             #[cfg(desktop)]
             if settings.widget {
-                if let Err(e) = widget::open(&handle, settings.widget_pos, settings.lite) {
+                if let Err(e) = widget::open(&handle, settings.widget_pos, settings.widget_size) {
                     eprintln!("widget open failed: {e}");
                 }
             }
 
             // 백그라운드 폴링은 데스크톱만. 모바일은 포그라운드와 당겨서 새로고침만 쓰고, 서비스는 두지 않는다.
             #[cfg(desktop)]
-            if updater_on {
+            {
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     let view = update::status(&h).await;
@@ -1259,7 +1287,6 @@ pub fn run() {
                     }
                 });
             }
-
             // 백그라운드 폴링은 데스크톱만. 지금 보고 있는 범위만 받는다.
             // 모바일은 포그라운드와 당겨서 새로고침만 쓰고, 서비스는 두지 않는다.
             #[cfg(desktop)]
@@ -1296,6 +1323,14 @@ pub fn run() {
             if window.label() == widget::LABEL {
                 match event {
                     WindowEvent::Moved(p) => remember_widget_pos(window.app_handle(), p.x, p.y),
+                    WindowEvent::Resized(s) => {
+                        let scale = window.scale_factor().unwrap_or(1.0);
+                        remember_widget_size(
+                            window.app_handle(),
+                            s.width as f64 / scale,
+                            s.height as f64 / scale,
+                        );
+                    }
                     // Alt+F4 등으로 닫으면 위젯을 끈 것으로 본다
                     WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
@@ -1400,7 +1435,11 @@ mod widget_tests {
         assert!(!src.contains("http_get"));
         assert!(!src.contains("fetch_and_apply"));
         assert!(!src.contains("FEED_URL"));
-        assert_eq!(super::widget::item_count(false), 5);
-        assert_eq!(super::widget::item_count(true), 3);
+        assert_eq!(super::widget::item_count(false), super::widget::MAX_ITEMS);
+        assert_eq!(super::widget::item_count(true), super::widget::MAX_ITEMS);
+        assert_eq!(super::widget::items_for_height(180.0, 60.0, 30), 3);
+        assert_eq!(super::widget::items_for_height(360.0, 60.0, 30), 6);
+        assert_eq!(super::widget::items_for_height(50.0, 60.0, 30), 1);
+        assert_eq!(super::widget::items_for_height(360.0, 60.0, 4), 4);
     }
 }

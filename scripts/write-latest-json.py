@@ -41,8 +41,13 @@ for path in sorted(dist.iterdir()):
         # NSIS 설치본은 windows-x86_64-nsis 를 먼저 보고, 없으면 windows-x86_64 를 본다.
         platforms["windows-x86_64-nsis"] = entry
         platforms["windows-x86_64"] = dict(entry)
+    elif path.name.endswith("_arm64-setup.exe"):
+        platforms["windows-aarch64-nsis"] = entry
+        platforms["windows-aarch64"] = dict(entry)
     elif path.name.endswith("_amd64.deb"):
         platforms["linux-x86_64-deb"] = entry
+    elif path.name.endswith("_arm64.deb"):
+        platforms["linux-aarch64-deb"] = entry
     elif path.name.endswith(".app.tar.gz"):
         for key in ("darwin-aarch64-app", "darwin-x86_64-app", "darwin-aarch64", "darwin-x86_64"):
             platforms[key] = dict(entry)

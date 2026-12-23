@@ -23,8 +23,20 @@ jobs:
         include:
           - platform: windows-latest
             bundles: nsis
+            artifact: nsis-x64
+            outfile: x64-setup.exe
+          - platform: windows-11-arm
+            bundles: nsis
+            artifact: nsis-arm64
+            outfile: arm64-setup.exe
           - platform: ubuntu-22.04
             bundles: deb
+            artifact: deb-amd64
+            outfile: amd64.deb
+          - platform: ubuntu-22.04-arm
+            bundles: deb
+            artifact: deb-arm64
+            outfile: arm64.deb
     defaults:
       run:
         shell: bash
@@ -39,7 +51,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.bundles == 'deb'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev
@@ -74,22 +86,19 @@ jobs:
           mkdir -p dist
           if [ "${{ matrix.bundles }}" = nsis ]; then
             src=$(find src-tauri/target/release/bundle/nsis -name '*-setup.exe' | head -1)
-            cp "$src" "dist/now-hacked-desk_${ver}_x64-setup.exe"
-            if [ -f "${src}.sig" ]; then
-              cp "${src}.sig" "dist/now-hacked-desk_${ver}_x64-setup.exe.sig"
-            fi
           else
             src=$(find src-tauri/target/release/bundle/deb -name '*.deb' | head -1)
-            cp "$src" "dist/now-hacked-desk_${ver}_amd64.deb"
-            if [ -f "${src}.sig" ]; then
-              cp "${src}.sig" "dist/now-hacked-desk_${ver}_amd64.deb.sig"
-            fi
+          fi
+          test -n "$src"
+          cp "$src" "dist/now-hacked-desk_${ver}_${{ matrix.outfile }}"
+          if [ -f "${src}.sig" ]; then
+            cp "${src}.sig" "dist/now-hacked-desk_${ver}_${{ matrix.outfile }}.sig"
           fi
           ls -l dist
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: asset-${{ matrix.bundles }}
+          name: asset-${{ matrix.artifact }}
           path: dist/*
           if-no-files-found: error
 
@@ -477,7 +486,8 @@ jobs:
           tag="$GITHUB_REF_NAME"
           ver="${tag#v}"
           test "$ver" = "$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json", encoding="utf-8"))["version"])')"
-          for f in "now-hacked-desk_${ver}_x64-setup.exe" "now-hacked-desk_${ver}_amd64.deb" \
+          for f in "now-hacked-desk_${ver}_x64-setup.exe" "now-hacked-desk_${ver}_arm64-setup.exe" \
+                   "now-hacked-desk_${ver}_amd64.deb" "now-hacked-desk_${ver}_arm64.deb" \
                    "now-hacked-desk_${ver}_universal.dmg" "now-hacked-desk_${ver}_universal.apk" \
                    "now-hacked-desk_${ver}_unsigned.ipa"; do
             test -s "dist/$f" || { echo "missing $f" >&2; exit 1; }
